@@ -6,12 +6,24 @@
 // são outras: HTML/script na página (XSS), quebra de linha no log e chaves especiais de objeto
 // (__proto__). Cada uma é tratada abaixo e nos pontos de entrada.
 import crypto from 'node:crypto';
+import { config } from './config.js';
 
 // ---------------------------------------------------------------- cabeçalhos HTTP
 /**
  * Content-Security-Policy e companhia. Scripts só do próprio servidor (sem inline, sem eval);
  * a página não pode ser embutida em outro site (clickjacking).
  */
+// O outro painel (reserva ou principal, server/reserva.js): a página pergunta a ele se está no ar.
+const outroPainel = (() => {
+  try {
+    const r = config.reserva || {};
+    const u = new URL(String(r.modo === 'reserva' ? r.principal : r.endereco));
+    return /^https?:$/.test(u.protocol) ? ` ${u.origin}` : '';
+  } catch {
+    return '';
+  }
+})();
+
 export function cabecalhos(req, res, next) {
   const host = String(req.headers.host || '').replace(/[^\w.:[\]-]/g, '');
   res.setHeader(
@@ -23,7 +35,7 @@ export function cabecalhos(req, res, next) {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self'",
-      `connect-src 'self' ws://${host} wss://${host}`,
+      `connect-src 'self' ws://${host} wss://${host}${outroPainel}`,
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'self'",
@@ -147,6 +159,8 @@ export function agenteLimpo(msg, tiposAlerta) {
   if ('operador' in m) limpo.operador = m.operador == null ? null : textoLimpo(m.operador, 60) || null;
   if ('vendasHoje' in m) limpo.vendasHoje = Math.round(numero(m.vendasHoje, 0, 100_000) ?? 0);
   if ('totalHoje' in m) limpo.totalHoje = m.totalHoje == null ? null : Math.round((numero(m.totalHoje, 0, 1e9) ?? 0) * 100) / 100;
+  // Agente 1.22+: 'banco' = vendas e total lidos do banco do AcruxPDV (já com as em contingência).
+  if ('fonteVendas' in m) limpo.fonteVendas = m.fonteVendas === 'banco' ? 'banco' : null;
   if ('fiscal' in m) {
     // Notas fiscais do dia: autorizadas, sem autorização (desde quando) e erros de envio.
     const f = m.fiscal;
@@ -169,19 +183,58 @@ export function agenteLimpo(msg, tiposAlerta) {
           }
         : null;
   }
-  if ('taraAuto' in m) {
-    // Última tara automática feita pelo agente: {em, ok (true/false/null = aguardando), peso, motivo}
-    const t = m.taraAuto;
-    const em = Number(t?.em);
-    limpo.taraAuto =
-      t && typeof t === 'object' && Number.isFinite(em) && em > Date.now() - 2 * 864e5 && em < Date.now() + 864e5
-        ? {
-            em: Math.round(em),
-            ok: t.ok === true ? true : t.ok === false ? false : null,
-            peso: t.peso == null ? null : Math.round((numero(t.peso, -100, 100) ?? 0) * 1000) / 1000,
-            motivo: textoLimpo(t.motivo, 120),
-          }
-        : null;
+  if (Array.isArray(m.taras)) {
+    // Taras manuais da balança (agente 1.15+): horário nas últimas 24 h, peso dentro da faixa.
+    const bool = (v) => (typeof v === 'boolean' ? v : null);
+    limpo.taras = m.taras
+      .slice(0, 50)
+      .filter((x) => x && typeof x === 'object' && Number.isFinite(x.t) && x.t > Date.now() - 864e5 && x.t < Date.now() + 36e5)
+      .map((x) => ({
+        t: Math.round(x.t),
+        kg: x.kg == null ? null : numero(x.kg, -100, 100),
+        comAlerta: bool(x.comAlerta),
+        ok: bool(x.ok),
+      }));
+  }
+  // Agente 1.28+: resposta ao "Ler balança" do painel (peso da balança de conferência agora).
+  const lb = m.leituraBalanca;
+  if (lb && typeof lb === 'object' && Number.isFinite(lb.pedido)) {
+    limpo.leituraBalanca = {
+      pedido: Math.round(lb.pedido),
+      kg: lb.kg == null ? null : numero(lb.kg, -100, 100),
+      texto: textoLimpo(lb.texto, 160),
+      porta: /^\/dev\/tty(S|USB|ACM)\d{1,3}$/.test(String(lb.porta || '')) ? String(lb.porta) : null,
+      zerou: lb.zerou === true,
+    };
+  }
+  // Agente 1.28.5+: zero automático da balança de conferência (feito sozinho, com o self livre).
+  const za = m.zeroAutomatico;
+  if (za && typeof za === 'object' && Number.isFinite(za.id)) {
+    limpo.zeroAutomatico = {
+      id: Math.round(za.id),
+      kgAntes: za.kgAntes == null ? null : numero(za.kgAntes, -100, 100),
+      kg: za.kg == null ? null : numero(za.kg, -100, 100),
+      texto: textoLimpo(za.texto, 160),
+      porta: /^\/dev\/tty(S|USB|ACM)\d{1,3}$/.test(String(za.porta || '')) ? String(za.porta) : null,
+      aceito: za.aceito !== false, // agente 1.28.11+: false = a balança ignorou o "Z"
+    };
+  }
+  // Agente 1.29+: situação da atualização pedida pelo painel.
+  const at = m.atualizacao;
+  if (at && typeof at === 'object' && Number.isFinite(at.pedido) && ['esperando', 'instalando', 'erro', 'revertido'].includes(at.estado)) {
+    limpo.atualizacao = { pedido: Math.round(at.pedido), estado: at.estado, texto: textoLimpo(at.texto, 200) || null };
+  }
+  // Agente 1.30+: vozes do self na pasta resource do AcruxPDV (ver vozes.js).
+  const vz = m.vozes;
+  if (vz && typeof vz === 'object' && ['ok', 'restaurando', 'restaurado', 'erro', 'desligado', 'sem_ajudante'].includes(vz.estado)) {
+    const em = Number(vz.em);
+    limpo.vozes = {
+      estado: vz.estado,
+      versao: /^[0-9a-f]{16}$/.test(String(vz.versao || '')) ? String(vz.versao) : null,
+      faltando: Math.round(numero(vz.faltando, 0, 999) ?? 0),
+      texto: textoLimpo(vz.texto, 200) || null,
+      em: Number.isFinite(em) && em > Date.now() - 400 * 864e5 && em < Date.now() + 864e5 ? Math.round(em) : null,
+    };
   }
   if ('alerta' in m) {
     const a = m.alerta;

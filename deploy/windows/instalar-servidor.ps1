@@ -1,4 +1,4 @@
-# Instala o Painel Self-Checkout como serviço num servidor Windows.
+﻿# Instala o Painel Self-Checkout como serviço num servidor Windows.
 #
 # Uso (PowerShell como Administrador, na pasta extraída do pacote, de qualquer lugar):
 #   powershell -ExecutionPolicy Bypass -File deploy\windows\instalar-servidor.ps1
@@ -6,15 +6,18 @@
 #
 # O que faz:
 #   - copia o painel para C:\Sistemas\PainelSelf (outra pasta: -Destino). Ao atualizar, mantém
-#     os dados de lá (usuários, caixas, logs) e o config.json; o resto vem do pacote novo
+#     os dados de lá (usuários, caixas, logs), o config.json e o estacoes.json; o resto vem do pacote novo.
+#     Antes, guarda uma cópia de segurança desses dados em C:\Sistemas\PainelSelf-backup\<data>.
+#     Pode extrair o zip em qualquer pasta, até por cima da instalação: os dados do pacote ficam
+#     em inicial\ e só são usados na primeira instalação.
 #   - confere o Node.js (18 ou mais novo)
 #   - cria a tarefa agendada "PainelSelf": inicia junto com o Windows (conta SYSTEM, sem
 #     precisar de ninguém logado) e reinicia o painel sozinho se ele cair
 #   - libera a porta do painel no Firewall do Windows (só entrada TCP nessa porta)
 #   - inicia e testa se o painel respondeu
-#   -Porta N  usa outra porta (grava no config.json). Se a 8080 já for do IIS, use 8081.
+#   -Porta N  usa outra porta (grava no config.json). No 192.0.2.36 a 8080 já é do IIS: use 8081.
 #   A administração fica na mesma porta, em /admin (só o nível TI / Administrador entra).
-#   -Teste  servidor de teste/desenvolvimento (ex.: o PC de desenvolvimento): roda na própria pasta do
+#   -Teste  servidor de teste/desenvolvimento (ex.: 192.0.2.129): roda na própria pasta do
 #           projeto, na porta 8080, reinicia sozinho quando o código do servidor muda e mantém
 #           o acesso do seu usuário do Windows a config.json e data\.
 param([switch]$Remover, [switch]$Teste, [int]$Porta = 8081, [string]$Destino = 'C:\Sistemas\PainelSelf')
@@ -65,22 +68,61 @@ $versao = (& $node.Source -v).TrimStart('v')
 if ([int]($versao.Split('.')[0]) -lt 18) { throw "Node.js $versao é antigo. Instale a versão LTS (18 ou mais nova)." }
 Write-Host "Node.js $versao em $($node.Source)"
 
+# ---------------------------------------------------------------- cópia de segurança
+# Antes de mexer numa instalação que já existe, guarda data\, config.json e estacoes.json em
+# <pasta>-backup\AAAA-MM-DD_HHmmss (ex.: C:\Sistemas\PainelSelf-backup). Ficam as 5 mais novas (cada uma tem o data\ inteiro).
+# Para voltar: pare o painel, copie os arquivos de lá para a pasta do painel e reinicie.
+if (-not $Teste -and (Test-Path (Join-Path $raiz 'data\usuarios.json'))) {
+  Parar-Painel   # arquivos consistentes (o painel grava a cada minuto)
+  $pastaBackup = "$raiz-backup"
+  $agoraBackup = Join-Path $pastaBackup (Get-Date -Format 'yyyy-MM-dd_HHmmss')
+  New-Item -ItemType Directory -Force $agoraBackup | Out-Null
+  robocopy (Join-Path $raiz 'data') (Join-Path $agoraBackup 'data') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Falha na cópia de segurança de data\ (robocopy $LASTEXITCODE). Nada foi alterado." }
+  foreach ($f in 'config.json', 'estacoes.json') {
+    if (Test-Path (Join-Path $raiz $f)) { Copy-Item (Join-Path $raiz $f) $agoraBackup -Force }
+  }
+  # Só Administradores e o sistema leem a cópia (tem hashes de senha e o token dos agentes).
+  & icacls $pastaBackup /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /C /Q | Out-Null
+  & icacls (Join-Path $pastaBackup '*') /reset /T /C /Q | Out-Null
+  Get-ChildItem $pastaBackup -Directory | Sort-Object Name -Descending | Select-Object -Skip 5 |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Host "Cópia de segurança dos dados: $agoraBackup"
+}
+
 # ---------------------------------------------------------------- copiar para o destino
 if ($origem.TrimEnd('\') -ne $raiz) {
   Parar-Painel   # solta os arquivos antes de copiar por cima
   $atualizando = Test-Path (Join-Path $raiz 'server\index.js')
   New-Item -ItemType Directory -Force $raiz | Out-Null
-  # /E: subpastas. Não traz data\ nem log\ e não sobrescreve o config.json se já existir.
-  $excluir = @('/XD', (Join-Path $origem 'data'), (Join-Path $origem 'log'))
-  if (Test-Path (Join-Path $raiz 'config.json')) { $excluir += @('/XF', 'config.json') }
+  # /E: subpastas. Não traz data\, log\ nem inicial\ e não sobrescreve o config.json nem o
+  # estacoes.json (cadastro de lojas e caixas, editado nas Configurações de cada servidor).
+  $excluir = @('/XD', (Join-Path $origem 'data'), (Join-Path $origem 'log'), (Join-Path $origem 'inicial'))
+  $manter = @('config.json', 'estacoes.json') | Where-Object { Test-Path (Join-Path $raiz $_) }
+  if ($manter) { $excluir += @('/XF') + $manter }
   robocopy $origem $raiz /E /NFL /NDL /NJH /NJS /NP @excluir | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar os arquivos para $raiz (robocopy $LASTEXITCODE)." }
-  # Dados (usuários, caixas): só na primeira instalação; ao atualizar, ficam os do servidor.
-  if (-not (Test-Path (Join-Path $raiz 'data\usuarios.json')) -and (Test-Path (Join-Path $origem 'data'))) {
-    robocopy (Join-Path $origem 'data') (Join-Path $raiz 'data') /E /NFL /NDL /NJH /NJS /NP | Out-Null
-  }
-  Write-Host ($(if ($atualizando) { "Atualizado em $raiz (usuários e dados mantidos)." } else { "Copiado para $raiz." }))
+  Write-Host ($(if ($atualizando) { "Atualizado em $raiz (usuários, estações e dados mantidos)." } else { "Copiado para $raiz." }))
 }
+
+# ---------------------------------------------------------------- dados iniciais
+# Pacotes novos trazem usuários, caixas, config.json e estacoes.json em inicial\ (pacotes
+# antigos: na raiz/data\ do pacote). Só entram no destino se lá ainda não existirem: numa
+# atualização, sempre ficam os do servidor, mesmo se o zip foi extraído por cima da pasta.
+$fonteInicial = if (Test-Path (Join-Path $origem 'inicial')) { Join-Path $origem 'inicial' } elseif ($origem.TrimEnd('\') -ne $raiz) { $origem } else { $null }
+if ($fonteInicial) {
+  if (-not (Test-Path (Join-Path $raiz 'data\usuarios.json')) -and (Test-Path (Join-Path $fonteInicial 'data'))) {
+    robocopy (Join-Path $fonteInicial 'data') (Join-Path $raiz 'data') /E /XC /XN /XO /NFL /NDL /NJH /NJS /NP | Out-Null
+    Write-Host 'Usuários e caixas iniciais copiados (primeira instalação).'
+  }
+  foreach ($f in 'config.json', 'estacoes.json') {
+    if (-not (Test-Path (Join-Path $raiz $f)) -and (Test-Path (Join-Path $fonteInicial $f))) {
+      Copy-Item (Join-Path $fonteInicial $f) (Join-Path $raiz $f)
+    }
+  }
+}
+# Extraído por cima da pasta instalada: inicial\ já cumpriu o papel e não fica lá.
+if (Test-Path (Join-Path $raiz 'inicial')) { Remove-Item (Join-Path $raiz 'inicial') -Recurse -Force }
 
 # ---------------------------------------------------------------- arquivos
 Parar-Painel   # versão anterior (se houver) solta a porta antes de conferir e iniciar
@@ -104,7 +146,8 @@ if ($ocupada) {
 }
 Write-Host "Porta do painel e da administração (/admin): $porta"
 
-# Script que mantém o painel no ar: se o node sair, espera 5 s e sobe de novo.
+# Script que mantém o painel no ar: se o node sair, espera 5 s e sobe de novo. Ao subir, se
+# log\console.log passou de 20 MB, vira console.anterior.log (fica no máximo ~40 MB).
 # No modo -Teste, o node reinicia sozinho quando um arquivo de server\ muda (código novo no ar
 # sem reinstalar); as páginas (public\) já são servidas sempre na versão mais nova.
 $observar = if ($Teste) { '--watch-path=server --watch-preserve-output ' } else { '' }
@@ -113,6 +156,7 @@ $cmd = Join-Path $raiz 'deploy\windows\rodar-painel.cmd'
 @echo off
 cd /d "$raiz"
 :loop
+for %%F in (log\console.log) do if %%~zF GTR 20000000 move /y log\console.log log\console.anterior.log >nul
 "$($node.Source)" $observar server\index.js >> log\console.log 2>&1
 timeout /t 5 /nobreak >nul
 goto loop
@@ -156,7 +200,7 @@ Remove-NetFirewallRule -DisplayName 'Painel Self-Checkout (administração)' -Er
 # ---------------------------------------------------------------- iniciar e testar
 Start-ScheduledTask -TaskName $NOME
 $ok = $false
-for ($i = 0; $i -lt 15 -and -not $ok; $i++) {
+for ($i = 0; $i -lt 180 -and -not $ok; $i++) {
   Start-Sleep 1
   try { Invoke-WebRequest "http://127.0.0.1:$porta/" -UseBasicParsing -TimeoutSec 2 | Out-Null; $ok = $true } catch {}
 }

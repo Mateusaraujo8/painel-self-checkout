@@ -8,13 +8,26 @@ import { WebSocketServer } from 'ws';
 import { RAIZ, config } from './config.js';
 import { estado, idCaixa, TIPOS_ALERTA } from './estado.js';
 import { info, aviso, erro } from './log.js';
+import { medirPedidos, iniciarVigia } from './vigia.js';
+import { ligarReserva, ehReserva } from './reserva.js';
 import { ligarVnc } from './vnc-proxy.js';
 import * as usuarios from './usuarios.js';
 import { estacoes, podeVer, tipoCaixa } from './estacoes.js';
 import * as eventos from './eventos.js';
+import * as zeroAuto from './zero-auto.js';
 import { ligarAdmin } from './admin.js';
+import { ligarNovidades } from './novidades.js';
+import { ligarDuvidas, idsAnexos as anexosDuvidas } from './duvidas.js';
+import { ligarPerguntas, idsAnexos as anexosPerguntas } from './perguntas.js';
+import { ligarAnexos } from './anexos.js';
+import * as atualizacao from './atualizacao.js';
+import * as vozes from './vozes.js';
+import * as redeCaixas from './rede-caixas.js';
+import { ligarGerente } from './gerente.js';
 import * as indicadores from './indicadores.js';
-import { modoTara } from './tara.js';
+import * as operadores from './operadores.js';
+import * as disposicao from './disposicao.js';
+import * as vendasOperadoras from './vendas-operadoras.js';
 import { cabecalhos, exigirMesmaOrigem, origemOk, Limitador, segredoIgual, textoLimpo, agenteLimpo } from './seguranca.js';
 
 // ---------------------------------------------------------------- sessões do painel
@@ -58,6 +71,19 @@ function sessaoDe(req) {
   return s;
 }
 
+// "Ver como" (só TI): a sessão guarda o perfil escolhido em verComo e, enquanto ele existir,
+// o painel trata a TI como esse fiscal (de uma estação) ou gerente (de uma loja), só para olhar.
+// Toda ação fica recusada (pedidos que mudam algo, comandos aos caixas, tela com controle).
+function sessaoEfetiva(s) {
+  if (!s?.verComo || s.perfil !== 'admin') return s;
+  const v = s.verComo;
+  return { ...s, perfil: v.perfil, loja: v.perfil === 'gerente' ? v.loja : null, verComo: v };
+}
+function acessoPara(ip, s) {
+  if (s?.verComo?.perfil === 'supervisor') return estacoes.acessoDaEstacao(s.verComo.estacao);
+  return estacoes.acessoDe(ip, s);
+}
+
 /** Derruba as sessões de um usuário (senha trocada, desativado, removido). */
 function encerrarSessoesDe(login, excetoToken = null) {
   let mudou = false;
@@ -76,13 +102,29 @@ function encerrarSessoesDe(login, excetoToken = null) {
   }
 }
 
-function exigirSessao(req, res, next) {
-  const s = sessaoDe(req);
-  if (!s) return res.status(401).json({ erro: 'Não autenticado' });
+/** Sessão válida, mesmo que o usuário ainda esteja com a senha provisória. */
+function exigirLogin(req, res, next) {
+  const real = sessaoDe(req);
+  if (!real) return res.status(401).json({ erro: 'Não autenticado' });
+  const s = sessaoEfetiva(real);
+  req.sessaoReal = real;
   req.sessao = s;
   req.tokenSessao = lerCookie(req, 'sessao');
-  req.acesso = estacoes.acessoDe(ipDe(req), s.perfil);
+  req.acesso = acessoPara(ipDe(req), s);
+  if (s.verComo && !['GET', 'HEAD'].includes(req.method) && req.path !== '/api/ver-como') {
+    return res.status(403).json({ erro: 'Você está em "Ver como": só dá para olhar. Volte a ser TI para fazer alterações.' });
+  }
   next();
+}
+
+/** Sessão válida e senha própria já criada: com a senha provisória, nada além de trocá-la. */
+function exigirSessao(req, res, next) {
+  exigirLogin(req, res, () => {
+    if (usuarios.precisaTrocarSenha(req.sessao.login)) {
+      return res.status(403).json({ erro: 'Crie a sua senha antes de continuar.', trocarSenha: true });
+    }
+    next();
+  });
 }
 
 function exigirAdmin(req, res, next) {
@@ -104,13 +146,15 @@ const app = express();
 app.disable('x-powered-by');
 app.set('etag', false);
 app.use(cabecalhos);
+app.use(medirPedidos);
+iniciarVigia();
 // CSRF: pedidos que mudam algo (POST/PUT/PATCH/DELETE) só da própria página do painel.
 app.use('/api', exigirMesmaOrigem);
 // Pedidos pequenos no painel; a administração grava o cadastro inteiro de uma vez (maior).
 const jsonPequeno = express.json({ limit: '32kb' });
 const jsonAdmin = express.json({ limit: '512kb' });
 app.use((req, res, next) =>
-  (req.path.startsWith('/api/admin') || req.path === '/api/agente/historico' ? jsonAdmin : jsonPequeno)(req, res, next),
+  (req.path.startsWith('/api/admin') || req.path === '/api/agente/historico' || req.path === '/api/agente/operadores' ? jsonAdmin : jsonPequeno)(req, res, next),
 );
 
 // As páginas saem com "?v=<data do arquivo>" em cada CSS/JS. Assim, quando um arquivo muda,
@@ -136,6 +180,8 @@ const estaticos = express.static(PUBLICO, { setHeaders: (res) => res.setHeader('
 app.get(['/', '/index.html'], servirPagina('index.html'));
 // Administração na mesma porta do painel, em /admin (só perfil TI / Administrador).
 app.get('/admin', servirPagina('admin.html'));
+// Vendas da loja (dashboard do Gerente). A página confere o perfil pela API.
+app.get('/vendas', servirPagina('vendas.html'));
 app.get('/admin/', (req, res) => res.redirect(301, '/admin'));
 app.use(estaticos);
 
@@ -179,12 +225,48 @@ comum.post('/api/login', (req, res) => {
   gravarSessoes();
   info(`Login no painel: ${u.login} (${ip})`);
   usuarios.marcarAcesso(u.login);
-  eventos.registrar('login', { usuario: u.login, ip, detalhe: estacoes.acessoDe(ip, u.perfil).estacao || 'sem estação' });
+  eventos.registrar('login', { usuario: u.login, ip, detalhe: estacoes.acessoDe(ip, u).estacao || 'sem estação' });
   res.setHeader(
     'Set-Cookie',
     `sessao=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${DURACAO_SESSAO / 1000}${req.secure ? '; Secure' : ''}`,
   );
-  res.json({ usuario: u.nome });
+  res.json({ usuario: u.nome, trocarSenha: u.trocarSenha });
+});
+
+// O próprio usuário troca a senha. É o único pedido aceito enquanto ele está com a senha
+// provisória do cadastro. Pede a senha atual: uma sessão esquecida aberta não basta.
+comum.post('/api/minha-senha', exigirLogin, (req, res) => {
+  const { atual, nova } = req.body || {};
+  if (typeof atual !== 'string' || typeof nova !== 'string') return res.status(400).json({ erro: 'Informe a senha atual e a nova' });
+  const login = req.sessao.login;
+  // Fiscal só cria a própria senha no 1º acesso; depois, quem troca é o gerente da loja ou a TI.
+  if (req.sessao.perfil === 'supervisor' && !usuarios.precisaTrocarSenha(login)) {
+    return res.status(403).json({ erro: 'A senha do Fiscal é trocada pelo gerente da loja ou pela TI.' });
+  }
+  const ip = ipDe(req);
+  const ate = Math.max(tentativasIp.bloqueadoAte(ip), tentativasLogin.bloqueadoAte(login));
+  if (ate) {
+    const min = Math.ceil((ate - Date.now()) / 60000);
+    return res.status(429).json({ erro: `Muitas tentativas erradas. Tente de novo em ${min} min.` });
+  }
+  if (!usuarios.autenticar(login, atual)) {
+    tentativasIp.erro(ip);
+    tentativasLogin.erro(login);
+    return res.status(400).json({ erro: 'A senha atual não confere.', campo: 'atual' });
+  }
+  if (nova === atual) return res.status(400).json({ erro: 'A nova senha precisa ser diferente da atual.', campo: 'nova' });
+  try {
+    usuarios.trocarSenha(login, nova);
+  } catch (e) {
+    return res.status(400).json({ erro: e.message, campo: 'nova' });
+  }
+  tentativasIp.acerto(ip);
+  tentativasLogin.acerto(login);
+  // Outras sessões abertas com a senha antiga caem; esta continua.
+  encerrarSessoesDe(login, req.tokenSessao);
+  info(`Senha trocada pelo próprio usuário: ${login} (${ip})`);
+  eventos.registrar('usuario', { usuario: login, ip, detalhe: 'criou a própria senha' });
+  res.json({ ok: true });
 });
 
 comum.post('/api/logout', (req, res) => {
@@ -196,16 +278,86 @@ comum.post('/api/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-comum.get('/api/eu', exigirSessao, (req, res) =>
+comum.get('/api/eu', exigirLogin, (req, res) =>
   res.json({
+    trocarSenha: usuarios.precisaTrocarSenha(req.sessao.login),
     usuario: req.sessao.usuario,
     login: req.sessao.login,
     perfil: req.sessao.perfil,
+    loja: req.acesso.loja ?? null,
     ip: ipDe(req),
     estacao: req.acesso.estacao,
     veTodos: req.acesso.todos,
+    verComo: req.sessao.verComo || null,
   }),
 );
+
+// "Ver como": a TI escolhe uma estação (fiscal) ou loja (gerente) e vê o painel como ela.
+function exigirTiReal(req, res, next) {
+  if (req.sessaoReal?.perfil !== 'admin') return res.status(403).json({ erro: 'Somente o nível TI / Administrador' });
+  next();
+}
+comum.get('/api/ver-como/opcoes', exigirLogin, exigirTiReal, (req, res) => {
+  const lojas = estacoes.dados.lojas || {};
+  res.json({
+    estacoes: estacoes.dados.estacoes.map((e) => ({ nome: e.nome, caixas: e.caixas.length })),
+    lojas: Object.entries(lojas).map(([codigo, nome]) => ({ codigo: Number(codigo), nome })),
+  });
+});
+comum.post('/api/ver-como', exigirLogin, exigirTiReal, (req, res) => {
+  const { perfil, estacao, loja } = req.body || {};
+  const s = sessoes.get(req.tokenSessao);
+  if (!s) return res.status(401).json({ erro: 'Não autenticado' });
+  let verComo;
+  if (perfil === 'supervisor' && typeof estacao === 'string' && estacoes.dados.estacoes.some((e) => e.nome === estacao)) {
+    verComo = { perfil, estacao, rotulo: `Fiscal · ${estacao}` };
+  } else if (perfil === 'gerente' && Number.isInteger(loja) && (estacoes.dados.lojas || {})[loja]) {
+    verComo = { perfil, loja, rotulo: `Gerente · Loja ${loja} ${estacoes.dados.lojas[loja]}` };
+  } else return res.status(400).json({ erro: 'Escolha uma estação (fiscal) ou uma loja (gerente)' });
+  s.verComo = verComo;
+  gravarSessoes();
+  info(`${s.login} (${ipDe(req)}) vendo o painel como ${verComo.rotulo}`);
+  eventos.registrar('ver_como', { usuario: s.login, ip: ipDe(req), detalhe: verComo.rotulo });
+  fecharPaineisDaSessao(req.tokenSessao);
+  res.json({ ok: true, verComo });
+});
+comum.delete('/api/ver-como', exigirLogin, exigirTiReal, (req, res) => {
+  const s = sessoes.get(req.tokenSessao);
+  if (s?.verComo) {
+    delete s.verComo;
+    gravarSessoes();
+    fecharPaineisDaSessao(req.tokenSessao);
+  }
+  res.json({ ok: true });
+});
+/** Painéis e telas abertos com esta sessão fecham: o navegador reconecta já com o novo perfil. */
+function fecharPaineisDaSessao(token) {
+  for (const wss of [wssPainel, wssVnc]) for (const ws of wss.clients) if (ws.token === token) ws.close(4004, 'Perfil mudou');
+}
+// Disposição dos caixas de uma loja (fileiras). Edita quem vê algum caixa da loja: o fiscal
+// das estações dela, o gerente dela e a TI. Todos os painéis abertos recebem na hora.
+app.get('/api/disposicao', exigirSessao, (req, res) => res.json(disposicao.todas()));
+app.put('/api/disposicao/:loja', exigirSessao, (req, res) => {
+  const loja = Number(req.params.loja);
+  if (!Number.isInteger(loja) || loja < 1 || loja > 9999) return res.status(400).json({ erro: 'Loja inválida' });
+  const pode = req.sessao.perfil === 'admin' || estado.lista().some((c) => c.loja === loja && podeVer(req.acesso, c));
+  if (!pode) return res.status(403).json({ erro: 'Você não vê os caixas desta loja' });
+  let fileiras;
+  try {
+    fileiras = disposicao.interpretar(req.body?.texto);
+  } catch (e) {
+    return res.status(400).json({ erro: e.message });
+  }
+  disposicao.gravar(loja, fileiras);
+  info(`${req.sessao.login} mudou a disposição da loja ${loja}: ${fileiras.map((f) => f.join(' ')).join(' / ') || 'ordem normal'}`);
+  eventos.registrar('disposicao', {
+    usuario: req.sessao.login,
+    ip: ipDe(req),
+    loja,
+    detalhe: fileiras.length ? fileiras.map((f) => f.join(' ')).join(' / ') : 'voltou à ordem normal',
+  });
+  res.json({ ok: true, fileiras });
+});
 app.get('/api/caixas', exigirSessao, (req, res) => res.json(estado.lista().filter((c) => podeVer(req.acesso, c))));
 
 // Cadastro manual (sem agente): útil para acessar a tela de um caixa antes de instalar o agente.
@@ -254,8 +406,10 @@ servidor.on('upgrade', (req, socket, head) => {
     aviso(`WebSocket recusado: origem ${String(req.headers.origin).slice(0, 80)} (${ipDe(req)})`);
     return recusar(403, 'Forbidden');
   }
-  const sessao = sessaoDe(req);
+  const sessao = sessaoEfetiva(sessaoDe(req));
   if (!sessao) return recusar(401, 'Unauthorized');
+  // Com a senha provisória, nem o painel ao vivo nem a tela dos caixas abrem.
+  if (usuarios.precisaTrocarSenha(sessao.login)) return recusar(403, 'Forbidden');
 
   if (pathname === '/ws/painel') {
     return wssPainel.handleUpgrade(req, socket, head, (ws) => wssPainel.emit('connection', ws, req, sessao));
@@ -264,11 +418,12 @@ servidor.on('upgrade', (req, socket, head) => {
   if (m) {
     const caixa = estado.obter(m[1]);
     if (!caixa) return recusar(404, 'Not Found');
-    if (!podeVer(estacoes.acessoDe(ipDe(req), sessao.perfil), caixa)) {
+    if (!podeVer(acessoPara(ipDe(req), sessao), caixa)) {
       aviso(`${sessao.login} (${ipDe(req)}) tentou abrir a tela do caixa ${caixa.id} sem permissão`);
       return recusar(403, 'Forbidden');
     }
-    const miniatura = searchParams.get('modo') === 'miniatura';
+    // Em "Ver como" a tela ampliada também é só imagem (sem teclado e mouse, sem registro).
+    const miniatura = searchParams.get('modo') === 'miniatura' || Boolean(sessao.verComo);
     return wssVnc.handleUpgrade(req, socket, head, (ws) => wssVnc.emit('connection', ws, req, sessao, caixa, miniatura));
   }
   recusar(404, 'Not Found');
@@ -280,8 +435,9 @@ function ipDe(req) {
 }
 
 function compararVersao(a, b) {
-  const pa = String(a).split('.').map(Number);
-  const pb = String(b).split('.').map(Number);
+  // parseInt: "1.28.2-perl" vale 1.28.2 (com Number, o "2-perl" virava 0).
+  const pa = String(a).split('.').map((x) => parseInt(x, 10));
+  const pb = String(b).split('.').map((x) => parseInt(x, 10));
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] || 0) - (pb[i] || 0);
     if (d) return Math.sign(d);
@@ -291,21 +447,6 @@ function compararVersao(a, b) {
 
 // ---- Agentes (um por caixa)
 const agentes = new Map(); // idCaixa -> ws
-// Tara automática: o agente repete a última tara em todo envio; o registro entra uma vez,
-// quando o resultado fica conhecido (ok true/false).
-const taraRegistrada = new Map(); // idCaixa -> "em:ok"
-function registrarTaraAuto(id, t, ip) {
-  if (!t || t.ok == null) return;
-  const chave = `${t.em}:${t.ok}`;
-  if (taraRegistrada.get(id) === chave) return;
-  const primeira = !taraRegistrada.has(id);
-  taraRegistrada.set(id, chave);
-  // Depois de reiniciar o servidor, a tara antiga que o agente ainda repete não entra de novo.
-  if (primeira && Date.now() - t.em > 120_000) return;
-  const peso = t.peso == null ? '' : ` · balança em ${String(t.peso.toFixed(3)).replace('.', ',')} kg depois`;
-  eventos.registrar('tara_auto', { caixa: id, ip, detalhe: `${t.ok ? 'Feita' : 'Não feita'}: ${t.motivo}${t.ok ? peso : ''}` });
-  if (!t.ok) aviso(`Tara automática não feita no caixa ${id}: ${t.motivo}`);
-}
 
 const filaComandos = new Map(); // idCaixa -> comandos para agentes HTTP (Linux/Python)
 
@@ -333,8 +474,124 @@ function validarAgente(msg, token, ip) {
   return null;
 }
 
+// Taras manuais da balança (código de tara lido no self, agente 1.15+). O agente reenvia até
+// o painel responder: guarda o horário da última registrada por caixa para não duplicar.
+const ultimaTara = new Map();
+function registrarTaras(id, taras) {
+  const desde = ultimaTara.get(id) ?? 0;
+  const novas = taras.filter((x) => x.t > desde).sort((a, b) => a.t - b.t);
+  if (!novas.length) return;
+  ultimaTara.set(id, novas.at(-1).t);
+  // Tara do dia (tara-dia.js): a balança já foi tarada hoje.
+  estado.atualizar(id, { ultimaTaraEm: novas.at(-1).t });
+  const kgTxt = (kg) => (kg == null ? '' : ` · ${kg.toFixed(3).replace('.', ',')} kg`);
+  const efeito = (x) =>
+    x.comAlerta ? (x.ok === false ? ' · balança continuou com peso' : ' · resolveu "Balança ficou com peso"') : '';
+  try {
+    eventos.registrarComHorario(
+      novas.map((x) => ({
+        t: x.t,
+        tipo: 'tara_manual',
+        caixa: id,
+        kg: x.kg,
+        comAlerta: x.comAlerta,
+        ok: x.ok,
+        detalhe: `Tara pelo código de barras${kgTxt(x.kg)}${efeito(x)}`,
+      })),
+    );
+  } catch (e) {
+    aviso(`Não foi possível gravar as taras do caixa ${id}: ${e.message}`);
+  }
+  info(`Tara manual no caixa ${id}: ${novas.length} registrada(s)`);
+}
+
+// "Ler balança" (tela ampliada do painel, agente 1.28+): o painel pede, o comando vai na resposta
+// do próximo POST do agente, ele lê a balança de conferência (só com o self livre) e manda o
+// resultado no POST seguinte. Sem resposta em SEGUNDOS_LEITURA, o pedido vira erro.
+const SEGUNDOS_LEITURA = 40;
+const kgTexto = (kg) => `${kg.toFixed(3).replace('.', ',')} kg`;
+
+// "Zerar balança" (agente 1.28.2+): só depois de uma leitura recente fora do zero (|peso| >= 50 g)
+// e com confirmação no painel; o agente manda o comando "Z" do dispositivo Toledo e lê de novo.
+const KG_PARA_ZERAR = 0.05;
+const MINUTOS_PARA_ZERAR = 10;
+
+function pedirLeituraBalanca(id, sessao, ip, zerar = false) {
+  const caixa = estado.obter(id);
+  if (!caixa || caixa.tipo === 'pdv' || !caixa.online) return;
+  const ultima = caixa.leituraBalanca;
+  if (ultima?.estado === 'pedida' && Date.now() - ultima.em < SEGUNDOS_LEITURA * 1000) return;
+  if (zerar && !(ultima?.estado === 'ok' && Math.abs(ultima.kg) >= KG_PARA_ZERAR && Date.now() - ultima.em < MINUTOS_PARA_ZERAR * 60_000)) return;
+  const pedido = Date.now();
+  // Nunca zerar com compra passando: o zero mudaria o peso de quem está no caixa.
+  if (zerar && caixa.status !== 'livre') {
+    info(`Zero da balança do caixa ${id} recusado (${caixa.status}), pedido por ${sessao.login} (${ip})`);
+    estado.atualizar(id, {
+      leituraBalanca: { ...ultima, pedido, estado: 'erro', zerar: true, zerou: false, em: pedido, texto: 'Não zerei: o self está em uso (compra passando). Zere com ele livre' },
+    });
+    return;
+  }
+  estado.atualizar(id, {
+    leituraBalanca: { pedido, estado: 'pedida', zerar, em: pedido, usuario: sessao.usuario, login: sessao.login, kgAntes: zerar ? ultima.kg : null },
+  });
+  enviarAoAgente(id, { tipo: 'comando', acao: zerar ? 'zerar_balanca' : 'ler_balanca', pedido, usuario: sessao.usuario });
+  info(`${zerar ? 'Zero' : 'Leitura'} da balança do caixa ${id} pedido por ${sessao.login} (${ip})`);
+  setTimeout(() => {
+    const l = estado.obter(id)?.leituraBalanca;
+    if (l?.pedido !== pedido || l.estado !== 'pedida') return;
+    const minima = zerar ? '1.28.2' : '1.28';
+    const texto = compararVersao(estado.obter(id)?.versao || '0', minima) < 0
+      ? `O agente deste caixa não sabe ${zerar ? 'zerar' : 'ler'} a balança (precisa da versão ${minima})`
+      : 'O caixa não respondeu ao pedido';
+    estado.atualizar(id, { leituraBalanca: { ...l, estado: 'erro', texto, em: Date.now() } });
+  }, SEGUNDOS_LEITURA * 1000).unref();
+}
+
+function receberLeituraBalanca(id, r) {
+  const l = estado.obter(id)?.leituraBalanca;
+  if (!l || l.pedido !== r.pedido || l.estado !== 'pedida') return;
+  const ok = r.kg != null;
+  // Zero: o agente devolve o peso lido logo depois do "Z" (zerou = mandou o comando).
+  const zerou = l.zerar && r.zerou === true;
+  const texto = ok ? kgTexto(r.kg) : r.texto || 'Sem resposta da balança';
+  estado.atualizar(id, { leituraBalanca: { ...l, estado: ok ? 'ok' : 'erro', kg: r.kg, texto, porta: r.porta, zerou, em: Date.now() } });
+  info(`Balança do caixa ${id}${l.zerar ? (zerou ? ' zerada' : ' NÃO zerada') : ''}: ${texto}${r.porta ? ` (${r.porta})` : ''}`);
+  const antes = l.kgAntes == null ? '' : `${kgTexto(l.kgAntes)} → `;
+  eventos.registrar(l.zerar ? 'zero_balanca' : 'leitura_balanca', {
+    usuario: l.login || l.usuario, caixa: id, kg: r.kg, ...(l.zerar && { kgAntes: l.kgAntes }),
+    detalhe: l.zerar
+      ? zerou ? `Zerou a balança de conferência: ${antes}${ok ? texto : 'sem leitura depois'}` : `Não zerou a balança: ${r.texto || texto}`
+      : ok ? `Balança de conferência: ${texto}` : `Não leu a balança: ${texto}`,
+  });
+}
+
+// Zero automático feito pelo agente (1.28.5+): registra uma vez (o agente repete até um painel receber).
+const zerosAutomaticos = new Map();
+function receberZeroAutomatico(id, z) {
+  if (zerosAutomaticos.get(id) === z.id) return;
+  zerosAutomaticos.set(id, z.id);
+  const depois = z.kg != null ? kgTexto(z.kg) : z.texto || 'sem leitura depois';
+  const antes = z.kgAntes == null ? '' : `${kgTexto(z.kgAntes)} → `;
+  const porta = z.porta ? ` (${z.porta})` : '';
+  if (!z.aceito) {
+    aviso(`Balança do caixa ${id} NÃO aceitou o zero automático: ${antes}${depois}${porta}`);
+    eventos.registrar('zero_balanca', {
+      usuario: 'automático', caixa: id, kg: z.kg, kgAntes: z.kgAntes,
+      detalhe: `Zero automático NÃO aceito pela balança (o alerta continua): ${antes}${depois}`,
+    });
+    return;
+  }
+  info(`Balança do caixa ${id} zerada automaticamente: ${antes}${depois}${porta}`);
+  eventos.registrar('zero_balanca', {
+    usuario: 'automático', caixa: id, kg: z.kg, kgAntes: z.kgAntes,
+    detalhe: `Zero automático da balança de conferência (self livre): ${antes}${depois}`,
+  });
+}
+
 // Agente por HTTP (polling): cada POST traz o estado completo do caixa e
 // a resposta devolve os comandos pendentes. Usado pelo agente Python dos PDVs Linux.
+ligarReserva(app, { ipDe });
+
 app.post('/api/agente', (req, res) => {
   const ip = ipDe(req);
   if (tentativasAgente.bloqueadoAte(ip)) return res.status(429).json({ erro: 'muitas tentativas com token inválido' });
@@ -352,7 +609,14 @@ app.post('/api/agente', (req, res) => {
     estado.registrar({ ...msg, ip });
     if (!atual?.online) info(`Caixa ${id} conectado via HTTP (IP ${ip}, agente ${msg.versao})`);
   }
+  // O caixa não achou o nome no próprio cache: usa a lista do painel (operadores.js).
+  if (msg.operador) msg.operador = operadores.trocarCodigo(msg.operador);
   estado.heartbeat(id, msg);
+  if (msg.taras?.length) registrarTaras(id, msg.taras);
+  if (msg.leituraBalanca) receberLeituraBalanca(id, msg.leituraBalanca);
+  if (msg.zeroAutomatico) receberZeroAutomatico(id, msg.zeroAutomatico);
+  atualizacao.receber(id, msg.versao, msg.atualizacao);
+  vozes.receber(id, msg.vozes);
 
   // O agente sempre manda o alerta atual (ou null); o servidor sincroniza.
   // Se há um "liberar" ainda não entregue, o alerta que veio é antigo: ignora.
@@ -361,32 +625,122 @@ app.post('/api/agente', (req, res) => {
   const liberacaoPendente = (filaComandos.get(id) || []).some((c) => c.acao === 'liberar');
   // PDV normal (com operador): só o pedido de senha do fiscal vira alerta. Qualquer outro tipo
   // (peso, mensagem, chamado) é situação de self e é descartado aqui.
-  const alertaRecebido = pdvNormal && msg.alerta?.alerta !== 'fiscal' ? null : msg.alerta;
+  let alertaRecebido = pdvNormal && msg.alerta?.alerta !== 'fiscal' ? null : msg.alerta;
+  // "Balança não esvaziou após o pagamento (X kg) há Ns": só aparece com N >= segundosEsperaRetirada.
+  const retirada = alertaRecebido?.alerta === 'peso' && /esvaziou.* (\d+)s$/.exec(alertaRecebido.mensagem || '');
+  if (retirada && Number(retirada[1]) < config.segundosEsperaRetirada && caixa.alerta?.tipo !== 'peso') alertaRecebido = null;
   if (liberacaoPendente) {
     // nada: o agente vai limpar o alerta ao receber o comando
   } else if (alertaRecebido?.alerta) {
     if (!caixa.alerta || caixa.alerta.tipo !== alertaRecebido.alerta) {
       estado.abrirAlerta(id, { tipo: alertaRecebido.alerta, mensagem: alertaRecebido.mensagem });
     }
-  } else if (caixa.alerta) {
+  } else if (caixa.alerta?.tipo !== 'tara') {
+    // Sem alerta no caixa: fecha o aberto (se houver) e descarta o que ainda estava em espera.
+    // O alerta da tara é do servidor (tara-dia.js): o caixa não o conhece e não o fecha.
     estado.fecharAlerta(id, 'resolvido no caixa');
   }
 
-  registrarTaraAuto(id, msg.taraAuto, ip);
-
   const comandos = filaComandos.get(id) || [];
   filaComandos.delete(id);
-  // config: o que o painel definiu para este caixa (hoje, a tara automática).
+  // config: o que o painel definiu para este caixa. taraAuto "desligado" fica para os agentes
+  // antigos (até a 1.13), que ainda sabem apertar a tara: assim nenhum deles tenta.
   res.json({
     id,
     comandos,
     intervalo: 5,
-    config: { tipo: pdvNormal ? 'pdv' : 'self', taraAuto: pdvNormal ? 'desligado' : modoTara(id) },
+    // zeroAuto (agente 1.28.8+): ajustes do zero automático da balança (Configurações > Balança).
+    // vozes (agente 1.30+): versão das vozes deste caixa; mudou, ele confere a pasta resource (vozes.js).
+    config: {
+      tipo: pdvNormal ? 'pdv' : 'self',
+      taraAuto: 'desligado',
+      zeroAuto: zeroAuto.paraAgente(),
+      // Na reserva não manda vozes: ela não tem as enviadas pela TI e o caixa trocaria as dele
+      // pelas padrão. Sem "vozes" daqui, o agente mantém o que já tem.
+      ...(ehReserva ? {} : { vozes: pdvNormal ? { ligado: false } : vozes.paraAgente(msg.loja) }),
+    },
   });
+});
+
+// Arquivo do agente para a atualização pedida pelo painel (agente 1.29+; ver atualizacao.js).
+// Só com o token e de um IP de caixa conectado. O arquivo vai com a assinatura: o agente confere
+// com a chave pública que ele traz e não instala nada que não tenha sido assinado.
+app.get('/api/agente/arquivo/:nome', (req, res) => {
+  const ip = ipDe(req);
+  if (tentativasAgente.bloqueadoAte(ip)) return res.status(429).json({ erro: 'muitas tentativas com token inválido' });
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!segredoIgual(token, config.tokenAgente)) {
+    tentativasAgente.erro(ip);
+    return res.status(403).json({ erro: 'token inválido' });
+  }
+  if (!estado.lista().some((c) => c.online && c.ip === ip)) return res.status(403).json({ erro: 'IP sem caixa conectado' });
+  const nome = req.params.nome;
+  const dados = nome === 'agente.py' || nome === 'agente.pl' ? atualizacao.paraDownload(nome) : null;
+  if (!dados) return res.status(404).json({ erro: 'arquivo indisponível' });
+  info(`Caixa ${ip} baixou ${nome} ${dados.versao}`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(dados);
+});
+
+// Vozes do self (agente 1.30+; ver vozes.js): a lista de arquivos da loja do caixa e cada arquivo.
+// Só com o token e de um IP de caixa conectado; a loja é a do caixa desse IP (não a pedida).
+function agenteDoIp(req, res) {
+  const ip = ipDe(req);
+  if (tentativasAgente.bloqueadoAte(ip)) {
+    res.status(429).json({ erro: 'muitas tentativas com token inválido' });
+    return null;
+  }
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!segredoIgual(token, config.tokenAgente)) {
+    tentativasAgente.erro(ip);
+    res.status(403).json({ erro: 'token inválido' });
+    return null;
+  }
+  // O agente diz loja e PDV (vários caixas atrás do mesmo IP); vale só se for um caixa conectado deste IP.
+  const loja = Number(req.query.loja);
+  const pdv = Number(req.query.pdv);
+  const doIp = estado.lista().filter((c) => c.online && c.ip === ip);
+  const caixa = doIp.find((c) => c.loja === loja && c.pdv === pdv) || (doIp.length === 1 ? doIp[0] : null);
+  if (!caixa) {
+    res.status(403).json({ erro: 'IP sem caixa conectado' });
+    return null;
+  }
+  return caixa;
+}
+app.get('/api/agente/vozes', (req, res) => {
+  const caixa = agenteDoIp(req, res);
+  if (!caixa) return;
+  res.setHeader('Cache-Control', 'no-store');
+  if (!vozes.ligado() || caixa.tipo === 'pdv') return res.json({ ligado: false, arquivos: [] });
+  res.json({ ligado: true, ...vozes.manifesto(caixa.loja) });
+});
+app.get('/api/agente/vozes/arquivo/:nome', (req, res) => {
+  const caixa = agenteDoIp(req, res);
+  if (!caixa) return;
+  const c = vozes.caminhoDe(String(req.params.nome));
+  if (!c) return res.status(404).json({ erro: 'voz não encontrada' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('audio/mpeg');
+  res.sendFile(c);
 });
 
 // Histórico do caixa (recuperação depois de queda do painel): vendas de cada dia pelas notas
 // NFC-e e os "Self chamou o fiscal" do log diário do AcruxPDV, com o horário original.
+// Nomes das operadoras que o agente achou no cache do AcruxPDV (agente 1.17+): só código e nome.
+app.post('/api/agente/operadores', (req, res) => {
+  const ip = ipDe(req);
+  if (tentativasAgente.bloqueadoAte(ip)) return res.status(429).json({ erro: 'muitas tentativas com token inválido' });
+  const msg = agenteLimpo(req.body, TIPOS_ALERTA);
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const motivo = validarAgente(msg, token, ip);
+  if (motivo) {
+    if (motivo === 'token inválido') tentativasAgente.erro(ip);
+    return res.status(403).json({ erro: motivo });
+  }
+  const novos = operadores.juntar(req.body?.nomes, `caixa ${idCaixa(msg.loja, msg.pdv)}`);
+  res.json({ ok: true, novos });
+});
+
 app.post('/api/agente/historico', (req, res) => {
   const ip = ipDe(req);
   if (tentativasAgente.bloqueadoAte(ip)) return res.status(429).json({ erro: 'muitas tentativas com token inválido' });
@@ -413,8 +767,31 @@ app.post('/api/agente/historico', (req, res) => {
     // Contingência (agente 1.9+): notas do dia que ficaram sem autorização no caixa.
     const contingencia = Number.isInteger(d.contingencia) && d.contingencia >= 0 && d.contingencia <= 100_000 ? d.contingencia : null;
     const valorCont = typeof d.valorContingencia === 'number' && d.valorContingencia >= 0 && d.valorContingencia <= 1e9 ? Math.round(d.valorContingencia * 100) / 100 : null;
+    // Por operadora (agente 1.19+): { código: [notas, valor] } das NFC-e autorizadas do dia.
+    let operadoras = null;
+    if (d.operadoras && typeof d.operadoras === 'object' && !Array.isArray(d.operadoras)) {
+      operadoras = {};
+      for (const [cod, x] of Object.entries(d.operadoras).slice(0, 300)) {
+        if (!/^\d{1,9}$/.test(cod) || !Array.isArray(x)) continue;
+        const [n, v] = x;
+        if (!Number.isInteger(n) || n < 0 || n > 100_000 || typeof v !== 'number' || !(v >= 0) || v > 1e9) continue;
+        operadoras[String(Number(cod))] = [n, Math.round(v * 100) / 100];
+      }
+    }
+    // Turnos (agente 1.20+): [operadora, abertura, encerramento, notas, valor, 1ª nota, última nota].
+    const ms = (x) => (Number.isFinite(x) && x >= inicio - 864e5 && x < inicio + 2 * 864e5 ? Math.round(x) : null);
+    const turnos = Array.isArray(d.turnos)
+      ? d.turnos
+          .slice(0, 200)
+          .filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] >= 0 && x[0] < 1e9 && Number.isInteger(x[3]) && x[3] >= 0 && x[3] <= 100_000 && typeof x[4] === 'number' && x[4] >= 0 && x[4] <= 1e9)
+          .map((x) => [x[0], ms(x[1]), ms(x[2]), x[3], Math.round(x[4] * 100) / 100, ms(x[5]), ms(x[6])])
+      : null;
     dias.push({
       dia: d.dia,
+      // Agente 1.22+: vendas/total do banco do AcruxPDV (cupons válidos, já com a contingência).
+      fonte: d.fonte === 'banco' && vendas != null ? 'banco' : null,
+      operadoras,
+      turnos,
       vendas,
       total: vendas == null ? null : total,
       contingencia,
@@ -426,6 +803,7 @@ app.post('/api/agente/historico', (req, res) => {
   let r;
   try {
     r = indicadores.receberHistorico(id, dias);
+    r.diasOperadoras = vendasOperadoras.receberDoCaixa(id, dias);
   } catch (e) {
     erro(`Histórico do caixa ${id}: ${e.message}`);
     return res.status(500).json({ erro: 'falha ao gravar o histórico' });
@@ -476,9 +854,12 @@ wssAgente.on('connection', (ws, req) => {
     }
 
     switch (msg.tipo) {
-      case 'heartbeat':
-        estado.heartbeat(id, agenteLimpo(msg, TIPOS_ALERTA));
+      case 'heartbeat': {
+        const limpo = agenteLimpo(msg, TIPOS_ALERTA);
+        if (limpo.operador) limpo.operador = operadores.trocarCodigo(limpo.operador);
+        estado.heartbeat(id, limpo);
         break;
+      }
       case 'alerta': {
         const a = agenteLimpo({ alerta: { alerta: msg.alerta, mensagem: msg.mensagem } }, TIPOS_ALERTA).alerta;
         if (a) estado.abrirAlerta(id, { tipo: a.alerta, mensagem: a.mensagem });
@@ -504,10 +885,10 @@ wssAgente.on('connection', (ws, req) => {
 // ---- Painéis (navegadores dos supervisores)
 // Cada painel só recebe os caixas que o computador dele pode ver.
 function enviarInicial(ws) {
-  ws.acesso = estacoes.acessoDe(ws.ip, ws.sessao.perfil);
+  ws.acesso = acessoPara(ws.ip, ws.sessao);
   const caixas = estado.lista().filter((c) => podeVer(ws.acesso, c));
   ws.send(
-    JSON.stringify({ tipo: 'inicial', caixas, agora: Date.now(), estacao: ws.acesso.estacao, lojas: estacoes.dados.lojas || {} }),
+    JSON.stringify({ tipo: 'inicial', caixas, agora: Date.now(), estacao: ws.acesso.estacao, lojas: estacoes.dados.lojas || {}, selfEmPe: [...estacoes.lojasSelfEmPe()], disposicao: disposicao.todas() }),
   );
 }
 
@@ -536,6 +917,9 @@ function cadastrarCaixasDasEstacoes() {
   }
 }
 cadastrarCaixasDasEstacoes();
+disposicao.avisos.on('mudou', (d) => {
+  for (const ws of wssPainel.clients) if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ tipo: 'disposicao', disposicao: d }));
+});
 estacoes.on('mudou', () => {
   cadastrarCaixasDasEstacoes();
   for (const ws of wssPainel.clients) if (ws.readyState === ws.OPEN) enviarInicial(ws);
@@ -561,6 +945,15 @@ wssPainel.on('connection', (ws, req, sessao) => {
     }
     const caixa = estado.obter(msg.id);
     if (!caixa || !podeVer(ws.acesso, caixa)) return;
+    if (sessao.verComo) {
+      // Só olhar: nada chega ao caixa. Ler/zerar balança responde com o aviso no próprio botão.
+      if (msg.tipo === 'ler_balanca' || msg.tipo === 'zerar_balanca') {
+        const em = Date.now();
+        const texto = 'Em "Ver como" só dá para olhar: a balança não foi lida';
+        ws.send(JSON.stringify({ tipo: 'caixa', caixa: { ...caixa, leituraBalanca: { pedido: em, em, estado: 'erro', zerar: msg.tipo === 'zerar_balanca', texto } } }));
+      }
+      return;
+    }
     if (msg.tipo === 'atender') {
       if (caixa.alerta) eventos.registrar('atender', { usuario: sessao.login, ip: ws.ip, caixa: msg.id, alerta: caixa.alerta.tipo, detalhe: caixa.alerta.rotulo });
       estado.atenderAlerta(msg.id, sessao.usuario);
@@ -572,6 +965,12 @@ wssPainel.on('connection', (ws, req, sessao) => {
       }
       estado.fecharAlerta(msg.id, `resolvido por ${sessao.usuario}`);
       enviarAoAgente(msg.id, { tipo: 'comando', acao: 'liberar', usuario: sessao.usuario });
+    } else if (msg.tipo === 'ler_balanca') {
+      // Ler e zerar: todos os perfis (zerar só depois de uma leitura fora do zero, com o self
+      // livre; pedirLeituraBalanca confere e o Registro guarda quem pediu).
+      pedirLeituraBalanca(msg.id, sessao, ws.ip);
+    } else if (msg.tipo === 'zerar_balanca') {
+      pedirLeituraBalanca(msg.id, sessao, ws.ip, true);
     }
   });
   ws.on('error', () => {});
@@ -660,7 +1059,26 @@ wssVnc.on('connection', (ws, req, sessao, caixa, miniatura) => {
   });
 });
 
-ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, motivoTela, ipDe });
+ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, motivoTela, ipDe, enviarAoAgente });
+ligarNovidades(app, { exigirSessao });
+ligarDuvidas(app, { exigirSessao, exigirAdmin, ipDe });
+ligarPerguntas(app, { exigirSessao, exigirAdmin, ipDe });
+ligarAnexos(app, { exigirSessao, exigirAdmin, emUso: () => new Set([...anexosPerguntas(), ...anexosDuvidas()]) });
+ligarGerente(app, { exigirSessao, encerrarSessoesDe, ipDe });
+vozes.ligarVozes(app, {
+  exigirSessao,
+  exigirAdmin,
+  ipDe,
+  caixas: () => {
+    const nomes = Object.fromEntries(estacoes.cadastro().lojas.map((l) => [l.codigo, l.nome]));
+    return estado
+      .lista()
+      .filter((c) => c.tipo !== 'pdv' && c.versao !== 'manual')
+      .map((c) => ({ id: c.id, loja: c.loja, pdv: c.pdv, ip: c.ip, nomeLoja: nomes[c.loja] || '', online: Boolean(c.online), versao: c.versao }))
+      .sort((a, b) => a.loja - b.loja || a.pdv - b.pdv);
+  },
+});
+redeCaixas.iniciar(() => estado.lista());
 
 // Rota desconhecida da API: resposta curta, sem detalhes.
 app.use('/api', (req, res) => res.status(404).json({ erro: 'Não encontrado' }));

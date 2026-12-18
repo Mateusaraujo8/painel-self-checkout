@@ -4,5 +4,13 @@
   "senhaVnc": "senha-vnc-dos-caixas",
   "segundosOffline": 20,
   "versaoMinimaAgente": "1.0.0",
-  "portaVncPadrao": 5900
+  "portaVncPadrao": 5900,
+  "ambiente": "producao",
+  "assistente": {
+    "ativo": false,
+    "chave": "",
+    "modelo": "claude-opus-5-5",
+    "esforco": "low",
+    "limiteDiario": 200
+  }
 }

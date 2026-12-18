@@ -6,23 +6,35 @@ import { info } from './log.js';
 import * as usuarios from './usuarios.js';
 import * as eventos from './eventos.js';
 import * as indicadores from './indicadores.js';
+import * as vendasDashboard from './vendas-dashboard.js';
 import { estado, idCaixa } from './estado.js';
 import { estacoes } from './estacoes.js';
-import { configTara, salvarTara, modoTara } from './tara.js';
+import * as zeroAuto from './zero-auto.js';
+import * as atualizacao from './atualizacao.js';
+import * as vozes from './vozes.js';
+import * as redeCaixas from './rede-caixas.js';
+import * as instalarAgente from './instalar-agente.js';
 
-// Versão mais nova de cada agente, lida dos arquivos que vão no pacote.
-function versaoDoArquivo(arquivo, padrao) {
-  try {
-    const m = fs.readFileSync(path.join(RAIZ, 'agent', 'linux', arquivo), 'utf8').match(/VERSAO\s*=\s*'([^']+)'/);
-    return m ? m[1] : null;
-  } catch {
-    return null;
-  }
+// Versão do painel (package.json; o deploy\gerar-pacote.ps1 aumenta a cada pacote).
+let VERSAO_PAINEL = null;
+try {
+  VERSAO_PAINEL = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8').replace(/^﻿/, '')).version || null;
+} catch {}
+
+// Versões de cada agente, lidas dos arquivos que vão no pacote (relidas quando o arquivo muda,
+// sem reiniciar o painel): VERSAO (a mais nova) e MINIMO_PDV (a última que mudou algo para o
+// PDV normal; sem ela, vale a VERSAO).
+function versoesAtuais() {
+  const a = atualizacao.arquivos();
+  return { python: a['agente.py']?.versao || null, perl: a['agente.pl']?.versao || null };
 }
-const VERSOES_ATUAIS = {
-  python: versaoDoArquivo('agente.py'),
-  perl: versaoDoArquivo('agente.pl'),
-};
+function minimosPdv() {
+  const a = atualizacao.arquivos();
+  return {
+    python: a['agente.py']?.minimoPdv || a['agente.py']?.versao || null,
+    perl: a['agente.pl']?.minimoPdv || a['agente.pl']?.versao || null,
+  };
+}
 
 function comparar(a, b) {
   const pa = String(a).replace(/-.*$/, '').split('.').map(Number);
@@ -37,7 +49,7 @@ function comparar(a, b) {
 /**
  * Caixa vendendo sem conseguir autorizar a NFC-e.
  *  - "travado": houve erro de envio à SEFAZ depois da última nota autorizada e já há venda
- *    sem nota há 2 min. Acontece em algumas lojas: depois de um "Connection reset" o AcruxPDV para
+ *    sem nota há 2 min. Já aconteceu numa loja: depois de um "Connection reset" o AcruxPDV para
  *    de transmitir e as vendas seguintes saem sem número. Aviso rápido, para agir logo.
  *  - sem erro registrado: 3+ notas paradas há 5 min (rascunho isolado é venda abandonada).
  * A mesma regra roda no painel (painel.js, notasPendentes).
@@ -51,15 +63,18 @@ export function problemaFiscal(c, agora = Date.now()) {
   return { pendentes: f.pendentes, desde: f.pendenteDesde, erros: f.errosEnvio || 0, ultimoErro: f.ultimoErro || null, travado };
 }
 
-function atualDoTipo(versao) {
-  return /-perl$/.test(versao) ? VERSOES_ATUAIS.perl : VERSOES_ATUAIS.python;
+// Versão que o caixa precisa ter: self, a mais nova; PDV normal, a mínima do PDV (uma versão
+// que só mexe na balança/self não deixa os PDVs normais "desatualizados").
+function atualDoTipo(versao, tipo) {
+  const tabela = tipo === 'pdv' ? minimosPdv() : versoesAtuais();
+  return /-perl$/.test(versao) ? tabela.perl : tabela.python;
 }
 
 /**
  * @param {import('express').Express} app
  * @param {{ exigirSessao: Function, exigirAdmin: Function, encerrarSessoesDe: Function, motivoTela: Map, ipDe: Function }} d
  */
-export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, motivoTela, ipDe }) {
+export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, motivoTela, ipDe, enviarAoAgente }) {
   const so = [exigirSessao, exigirAdmin];
   // Login na URL só no formato de login (nada de "../", espaços ou "__proto__").
   app.param('login', (req, res, next, valor) =>
@@ -72,8 +87,11 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
   app.get('/api/admin/resumo', so, (req, res) => {
     res.json({
       servidor: req.headers.host,
+      // "teste" ou "producao" (config.json); sem a chave, o menu mostra só o endereço.
+      ambiente: ['teste', 'producao'].includes(config.ambiente) ? config.ambiente : null,
       porta: config.porta,
-      versoesAgente: VERSOES_ATUAIS,
+      versao: VERSAO_PAINEL,
+      versoesAgente: versoesAtuais(),
       eu: { login: req.sessao.login, nome: req.sessao.usuario },
     });
   });
@@ -88,7 +106,7 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
     const agora = Date.now();
     const caixas = estado.lista().map((c) => {
       const manual = c.versao === 'manual';
-      const atual = manual ? null : atualDoTipo(c.versao);
+      const atual = manual ? null : atualDoTipo(c.versao, c.tipo);
       const tela = motivoTela.get(c.id);
       let situacao;
       // PDV normal (com operador) não tem agente: não é problema, é o esperado.
@@ -114,14 +132,67 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
         tipo: c.tipo === 'pdv' ? 'pdv' : 'self',
         estacoes: estacoesDoIp.get(c.ip) || [],
         alerta: c.alerta ? c.alerta.rotulo : null,
-        // Tara automática: modo definido e a última tentativa que o agente informou.
-        taraModo: modoTara(c.id),
-        taraAuto: c.taraAuto || null,
-        // Agente que ainda não sabe tarar (anterior à 1.10): a configuração não tem efeito nele.
-        taraSuportada: !manual && Boolean(c.versao) && comparar(c.versao, '1.10.0') >= 0,
+        // Atualização pelo painel (agente 1.29+): pedido em andamento/último e se dá para pedir.
+        atualizacao: atualizacao.situacao(c.id),
+        semAtualizar: situacao === 'desatualizado' ? atualizacao.motivoParaNao(c) : null,
+        // Sem contato mas com a porta SSH aberta: caixa ligado e agente parado ou apagado (formatado).
+        // PDV normal sem agente também: ligado na rede = dá para instalar o agente.
+        rede: situacao === 'sem_contato' || situacao === 'nunca' || situacao === 'pdv' ? redeCaixas.situacao(c.ip) : null,
+        // "Instalar agente" pelo painel (ver instalar-agente.js): pedido em andamento ou último resultado.
+        instalacao: instalarAgente.situacao(c.ip, manual ? 0 : c.ultimoContato),
+        // Vozes do self (agente 1.30+): ok, restaurando, erro...
+        vozes: c.tipo === 'pdv' ? null : vozes.situacao(c.id),
       };
     });
-    res.json({ agora, caixas });
+    const inst = instalarAgente.disponivel();
+    res.json({ agora, caixas, instalador: { ok: inst.ok, motivo: inst.motivo || null, versao: instalarAgente.versaoPacote() } });
+  });
+
+  // Instalar o agente pelo painel (agente parado ou que não sobe). Pede a senha do próprio
+  // usuário de novo: sessão esquecida aberta não instala nada. 5 erros = 15 min bloqueado.
+  const errosSenhaInstalar = new Map(); // login -> { n, ate }
+  app.post('/api/admin/instalar-agente', so, (req, res) => {
+    const inst = instalarAgente.disponivel();
+    if (!inst.ok) return res.status(409).json({ erro: inst.motivo });
+    const login = req.sessao.login;
+    const bloqueio = errosSenhaInstalar.get(login);
+    if (bloqueio?.ate > Date.now()) return res.status(429).json({ erro: 'Muitas senhas erradas. Tente de novo em alguns minutos.' });
+    if (!usuarios.autenticar(login, typeof req.body?.senhaPainel === 'string' ? req.body.senhaPainel : '')) {
+      const n = (bloqueio?.n || 0) + 1;
+      errosSenhaInstalar.set(login, { n: n >= 5 ? 0 : n, ate: n >= 5 ? Date.now() + 15 * 60_000 : 0 });
+      eventos.registrar('instalar_agente', { ...quem(req), detalhe: 'Senha do painel errada ao pedir instalação do agente' });
+      return res.status(403).json({ erro: 'Senha do painel incorreta.' });
+    }
+    errosSenhaInstalar.delete(login);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x) => typeof x === 'string' && /^\d{1,4}-\d{1,3}$/.test(x)).slice(0, 200) : [];
+    if (!ids.length) return res.status(400).json({ erro: 'Nenhum caixa informado' });
+    const caixas = [];
+    const vistos = new Set();
+    for (const id of ids) {
+      const c = estado.obter(id);
+      if (!c || !/^\d{1,3}(\.\d{1,3}){3}$/.test(c.ip || '') || vistos.has(c.ip)) continue;
+      // Agente funcionando: aqui não (para isso existe o "Atualizar").
+      if (c.online && c.versao !== 'manual') continue;
+      vistos.add(c.ip);
+      caixas.push({ id: c.id, loja: c.loja, pdv: c.pdv, ip: c.ip });
+    }
+    if (!caixas.length) return res.status(400).json({ erro: 'Nenhum desses caixas precisa de instalação (o agente já está conectado)' });
+    const n = instalarAgente.pedir(caixas, { login });
+    info(`Instalar agente pedido por ${login} (${ipDe(req)}): ${n} caixa(s)`);
+    res.json({ ok: true, pedidos: n });
+  });
+
+  // Atualizar o agente de um ou vários caixas pelo painel (ver atualizacao.js).
+  app.post('/api/admin/atualizar-agentes', so, (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x) => typeof x === 'string' && /^\d{1,4}-\d{1,3}$/.test(x)).slice(0, 500) : [];
+    if (!ids.length) return res.status(400).json({ erro: 'Nenhum caixa informado' });
+    const resultado = ids.map((id) => {
+      const caixa = estado.obter(id);
+      const motivo = atualizacao.pedir(caixa, req.sessao.login, enviarAoAgente);
+      return { id, ok: !motivo, motivo };
+    });
+    info(`Atualização de agente pedida por ${req.sessao.login} (${ipDe(req)}): ${resultado.filter((r) => r.ok).length} de ${ids.length} caixa(s)`);
+    res.json({ resultado });
   });
 
   // ------------------------------------------------------------ lojas, caixas e estações
@@ -152,36 +223,21 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
     res.json({ cadastro: depois, comAgente });
   });
 
-  // ------------------------------------------------------------ tara automática
-  app.get('/api/admin/tara', so, (req, res) => res.json(configTara()));
+  // ------------------------------------------------------------ zero automático da balança
+  app.get('/api/admin/zero-auto', so, (req, res) => res.json({ ...zeroAuto.obter(), padrao: zeroAuto.PADRAO, limites: zeroAuto.LIMITES }));
 
-  app.put('/api/admin/tara', so, (req, res) => {
-    const cad = estacoes.cadastro();
-    const antes = configTara();
+  app.put('/api/admin/zero-auto', so, (req, res) => {
+    const antes = zeroAuto.obter();
     let depois;
     try {
-      depois = salvarTara(req.body || {}, {
-        lojasValidas: new Set(cad.lojas.map((l) => String(l.codigo))),
-        caixasValidos: new Set(cad.caixas.map((c) => idCaixa(c.loja, c.pdv))),
-      });
+      depois = zeroAuto.salvar(req.body || {});
     } catch (e) {
-      return res.status(e.validacao ? 400 : 500).json({ erro: e.validacao ? e.message : 'Não foi possível gravar' });
+      return res.status(400).json({ erro: e.message });
     }
-    // Registro: o que mudou, em português.
-    const nomeModo = { desligado: 'desligada', precisa: 'só quando a tara final ficar com peso', sempre: 'depois de toda venda' };
-    const mudancas = [];
-    for (const l of new Set([...Object.keys(antes.lojas), ...Object.keys(depois.lojas)])) {
-      const a = antes.lojas[l] || 'desligado';
-      const d = depois.lojas[l] || 'desligado';
-      if (a !== d) mudancas.push(`loja ${l}: ${nomeModo[d]}`);
-    }
-    for (const id of new Set([...Object.keys(antes.caixas), ...Object.keys(depois.caixas)])) {
-      if (antes.caixas[id] !== depois.caixas[id]) mudancas.push(`caixa ${id}: ${depois.caixas[id] ? nomeModo[depois.caixas[id]] : 'segue a loja'}`);
-    }
-    if (mudancas.length) {
-      eventos.registrar('tara_config', { ...quem(req), detalhe: mudancas.join('; ').slice(0, 300) });
-      info(`Tara automática alterada por ${req.sessao.login}: ${mudancas.join('; ')}`);
-    }
+    const txt = (z) => `${z.ligado ? 'ligado' : 'desligado'}, ${z.minG} a ${z.maxG} g, livre há ${z.segundosLivre} s`;
+    const detalhe = `Zero automático da balança: ${txt(antes)} → ${txt(depois)}`;
+    info(`${detalhe} (por ${req.sessao.login})`);
+    eventos.registrar('zero_auto_config', { ...quem(req), detalhe });
     res.json(depois);
   });
 
@@ -192,26 +248,29 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
   app.get('/api/admin/usuarios', so, (req, res) => res.json(usuarios.listar().sort((a, b) => a.login.localeCompare(b.login))));
 
   app.post('/api/admin/usuarios', so, (req, res) => {
-    const { login, nome, perfil, senha } = req.body || {};
-    if ([login, perfil, senha].some((v) => typeof v !== 'string') || (nome != null && typeof nome !== 'string')) {
-      return falha(res, new Error('Informe login, perfil e senha'));
+    const { login, nome, perfil, loja } = req.body || {};
+    if ([login, perfil].some((v) => typeof v !== 'string') || (nome != null && typeof nome !== 'string') || (loja != null && !Number.isInteger(loja))) {
+      return falha(res, new Error('Informe login e perfil'));
     }
+    let senha;
     try {
-      usuarios.criar(login, senha, { nome: String(nome || '').trim() || undefined, perfil });
+      // A senha é gerada no servidor e volta só nesta resposta: não fica em log nem no Registro.
+      senha = usuarios.criar(login, { nome: String(nome || '').trim() || undefined, perfil, loja });
     } catch (e) {
       return falha(res, e);
     }
-    eventos.registrar('usuario', { ...quem(req), detalhe: `criou "${String(login).toLowerCase()}" (${perfil})` });
-    res.json({ ok: true });
+    eventos.registrar('usuario', { ...quem(req), detalhe: `criou "${String(login).toLowerCase()}" (${perfil}${loja != null ? ` da loja ${loja}` : ''}), com senha provisória` });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, login: String(login).trim().toLowerCase(), senha });
   });
 
   app.patch('/api/admin/usuarios/:login', so, (req, res) => {
     const alvo = req.params.login.toLowerCase();
     const atual = usuarios.listar().find((u) => u.login === alvo);
     if (!atual) return falha(res, new Error('Usuário não existe'), 404);
-    const { nome, perfil, ativo } = req.body || {};
+    const { nome, perfil, loja, ativo } = req.body || {};
     // Tipos exatos: "false" (texto) não pode virar "ativo".
-    if ((nome !== undefined && typeof nome !== 'string') || (perfil !== undefined && typeof perfil !== 'string') || (ativo !== undefined && typeof ativo !== 'boolean')) {
+    if ((nome !== undefined && typeof nome !== 'string') || (perfil !== undefined && typeof perfil !== 'string') || (loja != null && !Number.isInteger(loja)) || (ativo !== undefined && typeof ativo !== 'boolean')) {
       return falha(res, new Error('Dados inválidos'));
     }
     const perdeAdmin = atual.perfil === 'admin' && atual.ativo && ((perfil && perfil !== 'admin') || ativo === false);
@@ -220,17 +279,20 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
       return falha(res, new Error('Você não pode desativar nem rebaixar a sua própria conta.'));
     }
     try {
-      usuarios.atualizar(alvo, { nome, perfil, ativo });
+      usuarios.atualizar(alvo, { nome, perfil, loja, ativo });
     } catch (e) {
       return falha(res, e);
     }
+    const depois = usuarios.listar().find((u) => u.login === alvo);
+    const mudouLoja = depois.loja !== atual.loja;
     const mudancas = [
       nome !== undefined && nome !== atual.nome && `nome "${nome}"`,
       perfil && perfil !== atual.perfil && `perfil ${perfil}`,
+      mudouLoja && (depois.loja != null ? `loja ${depois.loja}` : 'sem loja'),
       ativo !== undefined && ativo !== atual.ativo && (ativo ? 'reativou' : 'desativou'),
     ].filter(Boolean);
-    // Desativado ou com perfil mudado: as sessões abertas caem (entra de novo com o perfil certo).
-    if (ativo === false || (perfil && perfil !== atual.perfil)) encerrarSessoesDe(alvo);
+    // Desativado, com perfil ou loja mudados: as sessões abertas caem (entra de novo com o acesso certo).
+    if (ativo === false || (perfil && perfil !== atual.perfil) || (mudouLoja && depois.perfil === 'gerente')) encerrarSessoesDe(alvo);
     if (mudancas.length) eventos.registrar('usuario', { ...quem(req), detalhe: `${alvo}: ${mudancas.join(', ')}` });
     res.json({ ok: true });
   });
@@ -277,9 +339,19 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
     const loja = /^\d{1,4}$/.test(s(q.loja)) ? s(q.loja) : undefined;
     const caixa = /^\d{1,4}-\d{1,3}$/.test(s(q.caixa)) ? s(q.caixa) : undefined;
     const numeroOu = (v) => (/^\d{1,15}$/.test(s(v)) ? Number(v) : undefined);
+    const de = numeroOu(q.de);
+    const ate = numeroOu(q.ate);
+    // Resumo (cartões do topo): quantas ações de cada tipo no período inteiro, com os mesmos
+    // filtros menos o tipo. Só quando pedido (a 1ª página), não no "Carregar mais antigos".
+    let resumo;
+    if (q.resumo === '1') {
+      resumo = {};
+      for (const ev of eventos.consultar({ de, ate, usuario, loja, caixa, semLimite: true })) resumo[ev.tipo] = (resumo[ev.tipo] || 0) + 1;
+    }
     res.json({
       tipos: eventos.TIPOS_EVENTO,
-      eventos: eventos.consultar({ de: numeroOu(q.de), ate: numeroOu(q.ate), tipo, usuario, loja, caixa, limite: numeroOu(q.limite) }),
+      eventos: eventos.consultar({ de, ate, tipo, usuario, loja, caixa, limite: numeroOu(q.limite) }),
+      ...(resumo ? { resumo } : {}),
     });
   });
   // ------------------------------------------------------------ indicadores (dashboard)
@@ -292,6 +364,18 @@ export function ligarAdmin(app, { exigirSessao, exigirAdmin, encerrarSessoesDe, 
     const loja = /^\d{1,4}$/.test(s(req.query.loja)) ? Number(req.query.loja) : undefined;
     const tipo = ['pdv', 'todos'].includes(s(req.query.tipo)) ? s(req.query.tipo) : 'self';
     res.json(indicadores.calcular({ de, ate, loja, tipo }));
+  });
+
+  // Vendas (o mesmo dashboard do Gerente): uma loja ou, sem loja, a rede toda.
+  app.get('/api/admin/vendas', so, (req, res) => {
+    const s = (v) => (typeof v === 'string' ? v : '');
+    const num = (v) => (/^\d{1,15}$/.test(s(v)) ? Number(v) : undefined);
+    const ate = num(req.query.ate) ?? Date.now();
+    const de = num(req.query.de) ?? ate - 864e5;
+    if (de > ate || ate - de > 400 * 864e5) return res.status(400).json({ erro: 'Período inválido (máximo de 400 dias)' });
+    const loja = /^\d{1,4}$/.test(s(req.query.loja)) ? Number(req.query.loja) : null;
+    const tipo = ['self', 'pdv'].includes(s(req.query.tipo)) ? s(req.query.tipo) : 'todos';
+    res.json(vendasDashboard.montar({ de, ate, loja, tipo, periodo: s(req.query.periodo).slice(0, 10) }));
   });
 
   app.get('/api/admin/eventos/usuarios', so, (req, res) => {

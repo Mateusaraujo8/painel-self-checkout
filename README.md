@@ -26,6 +26,12 @@ Num self-checkout, o cliente fica parado esperando sempre que o caixa precisa de
   - registro de auditoria.
 - **Monitoramento fiscal:** detecta NFC-e sem autorização, notas em contingência e caixa "travado" sem transmitir para a SEFAZ.
 - **Automação no caixa:** tara automática da balança de conferência depois da venda. Vem desligada e pode ser ligada por loja ou por caixa.
+- **Vendas para a gerência (`/vendas`):** faturamento, ticket médio e desempenho das operadoras por loja, com período de até 400 dias.
+- **Atualização e instalação do agente pelo painel:** o arquivo novo vai assinado (Ed25519); o caixa só aceita o que tem a assinatura da TI e volta à versão anterior sozinho se a nova não confirmar em 150 s.
+- **Vozes dos selfs:** o painel guarda as falas do self e o agente repõe as que faltam ou mudaram (confere sha256), inclusive depois de o software do PDV ser atualizado.
+- **Painel reserva automático:** se o servidor principal para de responder, um vigia em outro computador sobe uma cópia do painel na mesma porta que os caixas já usam, e as telas abertas são levadas para ela sozinhas. Quando o principal volta, tudo retorna.
+- **Dúvidas e novidades:** botão para o fiscal mandar dúvida à TI (com perguntas frequentes parecidas enquanto digita) e um tour guiado do que mudou a cada versão.
+- **Testes automáticos (`npm test`):** sobem um painel descartável numa pasta temporária e conferem login, CSRF, permissões, agentes, alertas, histórico e a troca para a reserva.
 
 ## Arquitetura
 
@@ -104,6 +110,12 @@ Abra `http://localhost:8080`. Para ver o painel funcionando sem caixas reais, ro
 
 ```bash
 npm run simular -- --lojas 2 --caixas 8
+```
+
+Testes:
+
+```bash
+npm test
 ```
 
 Opcional: copie `estacoes.example.json` para `estacoes.json` para testar a regra de quais caixas cada computador vê. Ao salvar o arquivo, o painel recarrega sozinho.

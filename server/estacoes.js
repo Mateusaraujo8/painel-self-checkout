@@ -57,10 +57,21 @@ class Estacoes extends EventEmitter {
     }
   }
 
+  /**
+   * Lojas cujo self-checkout é em pé (tela vertical); nas outras o self é deitado. Marcado pela
+   * TI em Configurações › Lojas e caixas. Enquanto o estacoes.json não tiver a lista (servidor
+   * que ainda não salvou o cadastro depois desta versão), vale a lista inicial abaixo.
+   */
+  lojasSelfEmPe() {
+    const lista = Array.isArray(this.dados.selfEmPe) ? this.dados.selfEmPe : SELF_EM_PE_INICIAL;
+    return new Set(lista.filter(Number.isInteger));
+  }
+
   /** Cadastro no formato da tela de administração. */
   cadastro() {
     const d = this.dados;
-    const lojas = Object.entries(d.lojas || {}).map(([codigo, nome]) => ({ codigo: Number(codigo), nome }));
+    const emPe = this.lojasSelfEmPe();
+    const lojas = Object.entries(d.lojas || {}).map(([codigo, nome]) => ({ codigo: Number(codigo), nome, selfEmPe: emPe.has(Number(codigo)) }));
     const caixas = this.caixasCadastrados().map((c) => ({
       loja: c.loja,
       pdv: c.pdv,
@@ -69,7 +80,7 @@ class Estacoes extends EventEmitter {
       tipo: tipoCaixa(c),
     }));
     // Loja que aparece só nos caixas (sem nome cadastrado) entra na lista também.
-    for (const c of caixas) if (!lojas.some((l) => l.codigo === c.loja)) lojas.push({ codigo: c.loja, nome: '' });
+    for (const c of caixas) if (!lojas.some((l) => l.codigo === c.loja)) lojas.push({ codigo: c.loja, nome: '', selfEmPe: emPe.has(c.loja) });
     lojas.sort((a, b) => a.codigo - b.codigo);
     caixas.sort((a, b) => a.loja - b.loja || a.pdv - b.pdv);
     return {
@@ -110,6 +121,13 @@ class Estacoes extends EventEmitter {
     return this.cadastro();
   }
 
+  /** O que um fiscal vê numa estação ("Ver como" da TI escolhe a estação pelo nome). */
+  acessoDaEstacao(nome) {
+    const e = this.dados.estacoes.find((x) => x.nome === nome);
+    if (!e) return { todos: false, estacao: null, ips: new Set() };
+    return { todos: false, estacao: e.nome, ips: new Set(e.caixas.map((c) => c.ip)) };
+  }
+
   estacaoDe(ipComputador) {
     const casa = (padrao) =>
       padrao.endsWith('*') ? ipComputador.startsWith(padrao.slice(0, -1)) : padrao === ipComputador;
@@ -117,11 +135,18 @@ class Estacoes extends EventEmitter {
   }
 
   /**
-   * Descreve o que uma sessão pode ver.
-   * @returns {{ todos: boolean, estacao: string|null, ips: Set<string> }}
+   * Descreve o que uma sessão pode ver. Gerente vê todos os caixas da loja dele, em qualquer
+   * computador (a estação não conta); Fiscal vê os caixas da estação do computador.
+   * @param {{ perfil: string, loja?: number|null }} quem sessão (ou usuário autenticado)
+   * @returns {{ todos: boolean, estacao: string|null, ips: Set<string>, loja?: number }}
    */
-  acessoDe(ipComputador, perfil) {
+  acessoDe(ipComputador, { perfil, loja } = {}) {
     if (perfil === 'admin') return { todos: true, estacao: 'TI / Administrador', ips: new Set() };
+    if (perfil === 'gerente') {
+      if (!Number.isInteger(loja)) return { todos: false, estacao: 'Gerente (sem loja)', ips: new Set() };
+      const nome = this.dados.lojas?.[loja];
+      return { todos: false, estacao: `Gerente · Loja ${loja}${nome ? ` ${nome}` : ''}`, ips: new Set(), loja };
+    }
     const e = this.estacaoDe(ipComputador);
     if (!e) return { todos: this.dados.semEstacao === 'todos', estacao: null, ips: new Set() };
     return { todos: false, estacao: e.nome, ips: new Set(e.caixas.map((c) => c.ip)) };
@@ -156,13 +181,17 @@ function validarCadastro(novo) {
     }
   }
   const lojas = new Map();
+  const selfEmPe = [];
   for (const l of novo.lojas || []) {
     const codigo = Number(l.codigo);
     const nome = semControle(l?.nome).trim();
     if (!Number.isInteger(codigo) || codigo < 1 || codigo > 9999) problemas.push(`Código de loja inválido: "${l.codigo}"`);
     else if (lojas.has(codigo)) problemas.push(`Loja ${codigo} repetida`);
     else if (!nome) problemas.push(`A loja ${codigo} está sem nome`);
-    else lojas.set(codigo, nome.slice(0, 60));
+    else {
+      lojas.set(codigo, nome.slice(0, 60));
+      if (l.selfEmPe === true) selfEmPe.push(codigo);
+    }
   }
 
   const caixas = new Map(); // ip -> caixa
@@ -220,6 +249,7 @@ function validarCadastro(novo) {
   return {
     semEstacao: novo.semEstacao === 'todos' ? 'todos' : 'nenhum',
     lojas: Object.fromEntries([...lojas].sort((a, b) => a[0] - b[0]).map(([k, v]) => [String(k), v])),
+    selfEmPe: selfEmPe.sort((a, b) => a - b),
     // Lista completa de caixas (inclui os que ainda não estão em nenhuma estação).
     caixas: [...caixas.values()].sort((a, b) => a.loja - b.loja || a.pdv - b.pdv),
     estacoes: estacoesOk,
@@ -229,8 +259,11 @@ function validarCadastro(novo) {
 /** Tipo do caixa no cadastro: 'self' (self-checkout, padrão) ou 'pdv' (PDV normal, com operador). */
 export const tipoCaixa = (c) => (c?.tipo === 'pdv' ? 'pdv' : 'self');
 
+// Lojas com self em pé informadas pela TI em 17/11/2026 (valem até o cadastro ser salvo).
+const SELF_EM_PE_INICIAL = [17, 18, 22, 24];
+
 export const estacoes = new Estacoes();
 
 export function podeVer(acesso, caixa) {
-  return acesso.todos || acesso.ips.has(caixa.ip);
+  return acesso.todos || acesso.ips.has(caixa.ip) || (acesso.loja != null && caixa.loja === acesso.loja);
 }

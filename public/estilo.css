@@ -1,12 +1,14 @@
 /* Torre de controle: sempre escuro, independente do sistema (ver DESIGN.md). */
 :root {
-  --fundo: #0e1116;
-  --superficie: #171b22;
-  --superficie-2: #1d222b;
-  --borda: #2a313c;
-  --texto: #e8ebf0;
-  --texto-2: #a5adba;
-  --texto-3: #8a93a0;
+  /* Neutros em zinco (visual "launcher", inspirado no Hydra Launcher): preto neutro e bordas
+     discretas. As cores de estado abaixo não mudaram. */
+  --fundo: #09090b;
+  --superficie: #111113;
+  --superficie-2: #1c1c20;
+  --borda: #26262b;
+  --texto: #fafafa;
+  --texto-2: #a1a1aa;
+  --texto-3: #8b8b94;
   --livre: #8b93a0;
   --venda: #60a5fa;
   --pagamento: #a78bfa;
@@ -17,11 +19,36 @@
   --alerta-fundo: #2a2112;
   --critico: #f87171;
   --critico-fundo: #2c1719;
+  /* Cor do alerta por grupo (classe g-* no cartão, na fila e na tela ampliada; ver GRUPO_ALERTA
+     em painel.js). "Chamado" usa o âmbar de sempre; "caixa" (erro, sem papel) usa o vermelho. */
+  --g-fiscal: #f97316;
+  --g-fiscal-fundo: #2d190b;
+  --g-fiscal-sobre: #1f0d03;
+  --g-balanca: #facc15;
+  --g-balanca-fundo: #29250f;
+  --g-balanca-sobre: #1c1803;
+  --g-pagamento: #f472b6;
+  --g-pagamento-fundo: #2b1520;
+  --g-pagamento-sobre: #200815;
   --ok: #4ade80;
   --offline: #5f6773;
   /* Foco em branco (cor do texto): azul seria lido como "Em venda" (cor é estado). */
-  --foco: #e8ebf0;
+  --foco: #fafafa;
   --sombra: none;
+  /* Tokens que os temas trocam (ver o fim do arquivo). */
+  --ok-fundo: #0d2416;
+  --borda-forte: #34343b;
+  --borda-hover: #3f3f46;
+  --cinza-ativo: #27272a;
+  --primario: #fafafa;
+  --sobre-primario: #18181b;
+  --primario-hover: #e4e4e7;
+  --sobre-alerta: #1d1405;
+  --sobre-critico: #1f0a0b;
+  /* A tela do caixa é sempre uma "tela": fundo escuro e texto claro em qualquer tema. */
+  --tela-fundo: #05070a;
+  --tela-texto: #fafafa;
+  --tela-texto-2: #c4c4cc;
 
   /* Escala de tipo: pensada para leitura de pé, a 2–3 m do monitor. O que diz "o que fazer
      agora" (fila, contadores, motivo) é o maior texto depois do número do PDV. */
@@ -61,6 +88,10 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 html { scrollbar-color: var(--borda) var(--fundo); }
+/* Espaço da barra de rolagem sempre reservado: sem isso, quando as telas cabem "por um fio" a
+   barra some, sobra largura, as telas crescem, deixam de caber, a barra volta... e o painel fica
+   se reorganizando sem parar (aconteceu com o caixa "Ao lado"). */
+html { scrollbar-gutter: stable; }
 body {
   background: var(--fundo);
   color: var(--texto);
@@ -155,43 +186,65 @@ main:focus { outline: none; }
 .conteudo { min-width: 0; }
 .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+/* Cabeçalho: nome e, embaixo, a conexão com o servidor ("Ao vivo"). */
 .lat-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e-2); min-height: 44px; }
-.lat-marca { margin: 0; padding: 8px 0 0 var(--e-2); font-size: 16px; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; text-wrap: balance; min-width: 0; }
-.lat-recolher {
-  flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
-  background: transparent; border-color: transparent; color: var(--texto-3);
-  transition: color .12s ease-out, background-color .12s ease-out;
+.lat-marca { display: grid; gap: 2px; padding: 4px 0 0 var(--e-2); min-width: 0; }
+.lat-marca h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; }
+/* Alça de recolher: botão redondo preso na borda direita da lateral (metade para fora),
+   acompanha a largura dela. Fica fora do aside para não ser cortado pelo overflow. */
+.alca-recolher {
+  position: fixed; z-index: 11; top: 22px; left: calc(var(--lateral) - 14px);
+  display: grid; place-items: center; width: 28px; height: 28px; min-height: 28px; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--texto) 22%, var(--superficie)); border-radius: 50%; background: var(--superficie-2); color: var(--texto);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+  transition: left var(--mov), color .12s ease-out, border-color .12s ease-out, background-color .12s ease-out;
 }
-.lat-recolher:hover { color: var(--texto); background: var(--superficie-2); border-color: var(--borda); }
-.lat-recolher .seta { transform-box: fill-box; transform-origin: center; transition: transform var(--mov); }
-.menu-recolhido .lat-recolher .seta { transform: rotate(180deg); }
+.alca-recolher::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; } /* área de toque de 44px */
+.alca-recolher .ico { width: 16px; height: 16px; stroke-width: 2.2; }
+.alca-recolher:hover { color: var(--texto); border-color: var(--texto-3); background: var(--superficie-2); }
+.alca-recolher:active { transform: scale(.92); }
+.alca-recolher .seta { transform-box: fill-box; transform-origin: center; transition: transform var(--mov); }
+.menu-recolhido .alca-recolher .seta { transform: rotate(180deg); }
+.conexao { display: flex; align-items: center; gap: var(--e-2); font-size: 13px; color: var(--texto-2); white-space: nowrap; }
+.conexao::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.conexao.caiu { color: var(--critico); font-weight: 600; }
+.conexao.caiu::before { background: var(--critico); }
 
-/* Contadores: um embaixo do outro, número grande (lido de longe) e rótulo ao lado. */
-.contadores { display: grid; gap: var(--e-1); padding: 0 var(--e-2); color: var(--texto-2); }
-.contadores > span { display: flex; align-items: baseline; gap: var(--e-3); white-space: nowrap; font-size: var(--t-corpo); }
-.contadores b { color: var(--texto); font-size: var(--t-contador); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; min-width: 1.3em; }
+/* Contadores: um bloco só, uma linha por situação (ponto + nome à esquerda, número grande à
+   direita, alinhado). "Em alerta" com algo ganha fundo âmbar: é o que pede ação. */
+.contadores { display: grid; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; color: var(--texto-2); }
+.contadores > span { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); padding: var(--e-1) var(--e-3); white-space: nowrap; font-size: var(--t-corpo); }
+.contadores > span + span { border-top: 1px solid var(--borda); }
+.contadores .rot { display: flex; align-items: center; gap: var(--e-2); }
+.contadores .rot::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--texto-3); }
+.contadores b { color: var(--texto); font-size: var(--t-contador); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-align: right; }
+.contadores .c-alerta.ativo { background: var(--alerta-fundo); color: var(--texto); }
 .contadores .c-alerta.ativo b { color: var(--alerta); }
+.contadores .c-alerta.ativo .rot::before { background: var(--alerta); }
+.contadores .c-on .rot::before { background: var(--ok); }
+.contadores .c-off .rot::before { background: var(--offline); }
 .contadores .c-off b { color: var(--texto-2); }
 
+/* Filtros: rótulo pequeno + controle segmentado (o escolhido fica mais claro, sem inverter). */
 .lat-grupo { display: grid; gap: var(--e-2); }
-.lat-rotulo { padding: 0 var(--e-2); color: var(--texto-3); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.lat-rotulo { padding: 0 var(--e-2); color: var(--texto-3); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; }
 .filtros { display: grid; gap: var(--e-2); }
-.filtros button { min-height: 44px; padding: 4px 12px; }
-.filtros button[aria-pressed='true'] { background: var(--texto); color: var(--superficie); border-color: var(--texto); }
-/* Self-checkout | PDV normal | Todos (só TI): um embaixo do outro, colados. */
-.filtros .tipos { display: grid; }
-.filtros .tipos button { border-radius: 0; margin-top: -1px; text-align: left; }
-.filtros .tipos button:first-child { border-radius: 8px 8px 0 0; margin-top: 0; }
-.filtros .tipos button:last-child { border-radius: 0 0 8px 8px; }
-.filtros > button[data-loja] { text-align: left; border-radius: 8px; }
+.filtros > .lat-rotulo:not(:first-child) { margin-top: var(--e-2); }
+.segmentos { display: grid; gap: 2px; padding: 3px; border: 1px solid var(--borda); border-radius: 10px; background: var(--fundo); }
+.segmentos button {
+  min-height: 44px; padding: 0 var(--e-3); border: 0; border-radius: 7px; background: transparent;
+  color: var(--texto-2); font-weight: 550; text-align: left;
+  transition: background-color .12s ease-out, color .12s ease-out;
+}
+.segmentos button:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 6%, var(--fundo)); }
+.segmentos button[aria-pressed='true'] { color: var(--texto); background: color-mix(in srgb, var(--texto) 15%, var(--superficie)); font-weight: 650; }
 .filtros select {
   font: inherit; color: var(--texto); background: var(--superficie-2);
   border: 1px solid var(--borda); border-radius: 8px; padding: 6px 10px; min-height: 44px; width: 100%;
 }
 .filtros select:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
-.tamanhos { display: flex; gap: var(--e-1); }
-.tamanhos button { flex: 1; min-height: 44px; padding: 3px 6px; }
-.tamanhos button[aria-pressed='true'] { background: var(--texto); color: var(--superficie); border-color: var(--texto); }
+.tamanhos.segmentos { display: flex; }
+.tamanhos button { flex: 1; padding: 0 6px; text-align: center; }
 
 .lat-rodape { margin-top: auto; display: grid; gap: var(--e-1); }
 /* Dica dos atalhos: discreta, no rodapé; some com a lateral recolhida. */
@@ -203,10 +256,6 @@ main:focus { outline: none; }
   font: 600 12px/18px system-ui, sans-serif; text-align: center;
 }
 .menu-recolhido .lat-atalhos { display: none; }
-.conexao { display: flex; align-items: center; gap: var(--e-2); padding: var(--e-1) var(--e-2) var(--e-2); font-size: var(--t-apoio); color: var(--texto-2); white-space: nowrap; }
-.conexao::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-.conexao.caiu { color: var(--critico); font-weight: 600; }
-.conexao.caiu::before { background: var(--critico); }
 .lat-acao {
   display: flex; align-items: center; gap: var(--e-3); min-height: 44px; padding: 0 var(--e-2);
   border: 1px solid transparent; border-radius: 8px; background: transparent;
@@ -214,31 +263,46 @@ main:focus { outline: none; }
 }
 .lat-acao:hover { color: var(--texto); background: var(--superficie-2); }
 .lat-acao:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
-#btnSom.ligado { color: var(--texto); }
-.lat-conta { display: flex; align-items: center; gap: var(--e-2); padding: var(--e-2) 0 0 var(--e-2); border-top: 1px solid var(--borda); margin-top: var(--e-1); }
-.usuario { flex: 1; min-width: 0; color: var(--texto-2); font-size: var(--t-apoio); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lat-sair { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; border-color: transparent; color: var(--texto-2); }
-.lat-sair:hover { color: var(--texto); background: var(--superficie-2); border-color: var(--borda); }
+#btnVendas.ligado { color: var(--texto); }
 
-/* Recolhida: só números (contadores) e ícones (som, configurações, sair). */
-.lateral .rot, .lat-marca, .lat-filtros, .lat-tamanhos, .usuario { transition: opacity 140ms ease-out; }
+/* Conta: avatar com a inicial, nome e nível; "Sair" com texto. */
+.lat-conta { display: flex; align-items: center; gap: var(--e-2); padding: var(--e-3) 0 0 var(--e-1); border-top: 1px solid var(--borda); margin-top: var(--e-1); }
+.lat-avatar {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--superficie-2); border: 1px solid var(--borda);
+  color: var(--texto); font-size: 14px; font-weight: 650; text-transform: uppercase;
+}
+.usuario { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.usuario strong { font-size: var(--t-apoio); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lat-perfil { color: var(--texto-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lat-sair {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 44px; min-height: 44px; padding: 0 var(--e-3);
+  background: transparent; border: 1px solid var(--borda); border-radius: 8px; color: var(--texto-2); font-size: 14px; font-weight: 550;
+}
+.lat-sair .ico { width: 18px; height: 18px; }
+.lat-sair:hover { color: var(--texto); background: var(--superficie-2); }
+
+/* Recolhida: só números (contadores) e ícones (configurações, sair). */
+.lateral .rot, .lat-marca h1, .lat-filtros, .lat-tamanhos, .usuario { transition: opacity 140ms ease-out; }
 .menu-recolhido .lateral { padding-inline: var(--e-2); }
-.menu-recolhido .lat-marca, .menu-recolhido .lat-filtros, .menu-recolhido .lat-tamanhos, .menu-recolhido .usuario { display: none; }
+.menu-recolhido .lat-marca h1, .menu-recolhido .lat-filtros, .menu-recolhido .lat-tamanhos, .menu-recolhido .usuario, .menu-recolhido .lat-avatar { display: none; }
 .menu-recolhido .lateral .rot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.menu-recolhido .lat-cab { justify-content: center; }
-.menu-recolhido .contadores { padding: 0; justify-items: center; }
-.menu-recolhido .contadores b { min-width: 0; text-align: center; }
+.menu-recolhido .lat-cab { flex-direction: column-reverse; align-items: center; gap: var(--e-1); }
+.menu-recolhido .lat-marca { padding: 0; justify-items: center; }
+.menu-recolhido .conexao { gap: 0; min-height: 16px; }
 /* Recolhida, o contador mantém o nome embaixo do número: só a cor não diz qual é qual. */
-.menu-recolhido .contadores { gap: var(--e-3); }
-.menu-recolhido .contadores > span { flex-direction: column; align-items: center; gap: 2px; white-space: normal; }
+.menu-recolhido .contadores > span { flex-direction: column-reverse; align-items: center; justify-content: center; gap: 2px; padding: var(--e-2) 2px; white-space: normal; }
+.menu-recolhido .contadores b { text-align: center; }
 .menu-recolhido .contadores .rot {
-  position: static; width: auto; height: auto; overflow: visible; clip: auto;
+  position: static; width: auto; height: auto; overflow: visible; clip: auto; display: block; white-space: normal;
   font-size: 13px; font-weight: 600; line-height: 1.15; text-align: center; text-wrap: balance; color: var(--texto-2);
 }
-.menu-recolhido .conexao, .menu-recolhido .lat-acao { justify-content: center; padding-inline: 0; }
+.menu-recolhido .contadores .rot::before { display: none; }
+.menu-recolhido .lat-acao { justify-content: center; padding-inline: 0; }
 .menu-recolhido .lat-conta { justify-content: center; padding-left: 0; }
+.menu-recolhido .lat-sair { width: 44px; padding: 0; justify-content: center; border-color: transparent; }
 
-/* Topo: só a fila de alertas (e a faixa de conexão). */
+/* Topo: só a faixa de queda de conexão (a fila de alertas fica na lateral). Sem queda, some. */
 .cabecalho {
   position: sticky;
   top: 0;
@@ -246,23 +310,29 @@ main:focus { outline: none; }
   background: var(--superficie-2);
   border-bottom: 1px solid var(--borda);
 }
+.cabecalho:not(:has(.faixa-conexao:not([hidden]))) { border-bottom: 0; }
 
 /* Tela estreita: a lateral vira uma faixa no alto (rola junto com a página). */
 @media (max-width: 900px) {
   #app:not([hidden]) { display: block; }
   .lateral { position: static; width: auto; height: auto; flex-flow: row wrap; align-items: center; gap: var(--e-3); padding: var(--e-2) var(--e-4); border-right: 0; border-bottom: 1px solid var(--borda); }
-  .lat-recolher, .lat-atalhos { display: none; }
-  .contadores { grid-auto-flow: column; gap: var(--e-4); padding: 0; }
-  .filtros { display: flex; flex-wrap: wrap; }
-  .filtros .tipos { display: inline-flex; }
-  .filtros .tipos button:first-child { border-radius: 8px 0 0 8px; }
-  .filtros .tipos button:last-child { border-radius: 0 8px 8px 0; }
-  .filtros .tipos button { margin-top: 0; margin-left: -1px; }
+  .alca-recolher, .lat-atalhos { display: none; }
+  .lat-cab { min-height: 0; }
+  .contadores { display: flex; }
+  .contadores > span + span { border-top: 0; border-left: 1px solid var(--borda); }
+  .contadores b { font-size: 24px; }
+  .filtros { display: flex; flex-wrap: wrap; align-items: center; }
+  .filtros > .lat-rotulo { display: none; }
+  .segmentos { display: inline-flex; }
+  .segmentos button { min-height: 40px; }
   .filtros select { width: auto; }
   .lat-tamanhos { display: flex; align-items: center; }
   .lat-rodape { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; }
   .lat-conta { border: 0; margin: 0; padding: 0; }
-  #app.menu-recolhido .lat-marca, #app.menu-recolhido .lat-filtros, #app.menu-recolhido .lat-tamanhos, #app.menu-recolhido .usuario { display: revert; }
+  .lat-avatar, .lat-perfil, .lat-sair .rot { display: none; }
+  .lat-sair { width: 44px; padding: 0; justify-content: center; border-color: transparent; }
+  #app.menu-recolhido .lat-marca h1, #app.menu-recolhido .lat-filtros, #app.menu-recolhido .lat-tamanhos, #app.menu-recolhido .usuario { display: revert; }
+  #app.menu-recolhido .lat-cab { flex-direction: row; }
 }
 
 /* Faixa de queda de conexão: ocupa a largura toda, impossível de não ver. */
@@ -293,7 +363,7 @@ main:focus { outline: none; }
 }
 /* Fila vazia: uma frase calma, com o ponto verde de "tudo certo" (forma + texto, não só cor). */
 .fila .vazia { display: inline-flex; align-items: center; gap: var(--e-3); align-self: center; color: var(--texto-2); font-size: var(--t-alerta); }
-.fila .vazia::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--ok); }
+.vazia-ok { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--ok); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .fila .vazia strong { color: var(--texto); font-weight: 650; }
 /* Cada alerta tem a largura de "onde + tempo" (nunca encolhe nem corta o tempo); o motivo
    segue essa largura e corta com reticências. O que não cabe vai para "Mais N". */
@@ -355,6 +425,52 @@ main:focus { outline: none; }
 .fila-item.proximo .onde, .fila-item.proximo .fl1 .tempo { font-size: calc(var(--t-fila) + 6px); }
 .fila-mais .fila-item.proximo { border-width: 1px; }
 .fila-mais .fila-item.proximo .onde, .fila-mais .fila-item.proximo .fl1 .tempo { font-size: var(--t-fila); }
+.onde-loja::after { content: ' · '; }
+
+/* ---- Fila na lateral: alertas em coluna, abaixo dos contadores; rola lá dentro se forem
+   muitos. O topo fica livre e a altura toda vai para as telas (self em pé em 2 fileiras). */
+.lateral > * { flex-shrink: 0; } /* nada encolhe: se faltar altura, a lateral rola */
+.lat-alertas { flex: 1 0 190px; min-height: 190px; align-content: start; grid-template-rows: auto minmax(0, 1fr); }
+.lateral .fila {
+  flex-direction: column; height: auto; min-height: 0; padding: 2px; margin: -2px;
+  overflow: hidden auto; scrollbar-width: thin;
+}
+.lateral .fila .vazia { align-self: stretch; gap: var(--e-2); padding: var(--e-2); font-size: 15px; line-height: 1.25; }
+.lateral .fila .vazia strong { display: block; }
+.lateral .vazia-ok { width: 20px; height: 20px; }
+.lateral .fila-item { min-width: 0; gap: 2px; padding: var(--e-2) var(--e-3); line-height: 1.2; }
+.lateral .fila-item.proximo { min-width: 0; padding: var(--e-2) var(--e-3); }
+/* Linha 1: loja (pequena, em cima) e PDV + tempo grandes; linha 2: o motivo (até 2 linhas). */
+.lateral .fila-item .fl1 { align-items: end; }
+.lateral .fila-item .onde { display: grid; min-width: 0; }
+.lateral .onde-loja { font-size: 13px; font-weight: 600; color: var(--texto-2); letter-spacing: 0; }
+.lateral .onde-loja::after { content: none; }
+.lateral .fila-item .onde, .lateral .fila-item .fl1 .tempo { font-size: 18px; }
+.lateral .fila-item.proximo .onde, .lateral .fila-item.proximo .fl1 .tempo { font-size: 20px; }
+.lateral .fila-item.atendido .onde, .lateral .fila-item.atendido .fl1 .tempo { font-size: 16px; }
+.lateral .fila-item .fl2 {
+  width: auto; min-width: 0; white-space: normal; font-size: 14px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.lateral .fila-item .selo { font-size: 11px; }
+/* Menu recolhido: cada alerta vira "PDV 013" e o tempo, um embaixo do outro (o motivo fica
+   no título do botão e no próprio cartão do caixa). */
+.menu-recolhido .lat-alertas .lat-rotulo { display: none; }
+.menu-recolhido .lateral .fila-item { padding: 6px 2px; text-align: center; }
+.menu-recolhido .lateral .fila-item .fl1 { flex-direction: column; align-items: center; gap: 0; }
+.menu-recolhido .lateral .fila-item .fl1 .tempo { margin: 0; padding: 0; font-size: 14px; }
+.menu-recolhido .lateral .fila-item .onde { font-size: 15px; }
+.menu-recolhido .lateral .onde-loja, .menu-recolhido .lateral .fila-item .fl2, .menu-recolhido .lateral .fila-item .selo { display: none; }
+.menu-recolhido .lateral .fila-item.proximo { border-width: 2px; }
+.menu-recolhido .lateral .fila .vazia { justify-content: center; padding: var(--e-2) 0; }
+.menu-recolhido .lateral .fila .vazia-txt { display: none; }
+/* Tela estreita (lateral vira faixa no alto): os alertas ficam numa linha que rola de lado. */
+@media (max-width: 900px) {
+  .lat-alertas { flex: 1 1 100%; min-height: 0; order: 5; }
+  .lateral .fila { flex-direction: row; overflow: auto hidden; }
+  .lateral .fila-item { flex: none; width: 210px; }
+  .lat-alertas .lat-rotulo { display: none; }
+}
 
 .selo {
   font-size: 13px;
@@ -364,16 +480,35 @@ main:focus { outline: none; }
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--critico);
-  color: #1a0b0c;
+  color: var(--sobre-critico);
 }
 
 /* ------------------------------------------------------------ grade */
 main { padding: var(--e-5); transition: opacity .2s ease-out, filter .2s ease-out; }
+/* Quando as telas param de crescer pela altura (ex.: 6 caixas em 2 linhas), a sobra de largura
+   fica dividida dos dois lados em vez de toda à direita. As lojas continuam alinhadas entre si
+   (uma coluna só, centralizada); com linhas cheias, ela ocupa a largura toda como antes. */
+#principal { display: grid; grid-template-columns: minmax(0, auto); justify-content: center; align-content: start; }
 main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 .loja { margin-bottom: var(--e-8); }
 /* A última loja não deixa sobra embaixo: o Auto conta exatamente até o fim dos cartões. */
 .loja:last-of-type { margin-bottom: 0; }
 .loja h2 { font-size: var(--t-apoio); text-transform: uppercase; letter-spacing: .06em; color: var(--texto-2); margin: 0 0 var(--e-3); font-weight: 650; }
+/* "Organizar" ao lado do nome da loja: discreto, não muda a altura do título. */
+.loja h2 { display: flex; align-items: center; gap: var(--e-3); min-height: 24px; }
+.loja-organizar {
+  min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none;
+  color: var(--texto-3); background: transparent; border: 1px solid transparent; border-radius: var(--raio, 6px);
+  opacity: .7; position: relative;
+}
+/* Área de toque de 44px sem crescer o título. */
+.loja-organizar::before { content: ''; position: absolute; inset: -10px -4px; }
+.loja h2:hover .loja-organizar, .loja-organizar:focus-visible { opacity: 1; border-color: var(--borda-forte); }
+.loja-organizar:hover { color: var(--texto); background: var(--superficie-2); }
+/* Fim de fileira da disposição: força a linha seguinte (a margem negativa tira o espaço extra). */
+.grade > .quebra { flex-basis: 100%; height: 0; margin-top: calc(-1 * var(--e-3)); }
+@media (min-width: 1600px) { .grade > .quebra { margin-top: calc(-1 * var(--e-4)); } }
+
 /* Mosaico de telas: todas com a mesma altura; a largura segue o formato de cada self. */
 :root { --altura-tela: 300px; }
 :root[data-telas='p'] { --altura-tela: 210px; }
@@ -387,24 +522,118 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 .grade { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--e-3); }
 @media (min-width: 1600px) { .grade { gap: var(--e-4); } }
 
+/* Self em pé: a mesma altura do deitado deixava a tela estreita demais para ler a compra.
+   Ganha mais altura (área parecida com a do deitado). O ajuste Auto em painel.js usa o mesmo fator. */
+:root { --fator-retrato: 1.5; }
 .caixa {
   --aspecto: 1.3333;
-  --largura-tela: calc(var(--altura-tela) * var(--aspecto));
+  --h-tela: var(--altura-tela);
+  --largura-tela: calc(var(--h-tela) * var(--aspecto));
   position: relative;
-  width: calc(var(--largura-tela) + 2 * var(--e-3) + 2px);
-  min-width: 170px;
+  /* Espaço interno 8px (era 12px): a tela do cliente ganha largura e altura. */
+  --pad-caixa: var(--e-2);
+  width: calc(var(--largura-tela) + 2 * var(--pad-caixa) + 2px);
+  /* 130px: com self em pé e tela dividida (metade do monitor, ou zoom do navegador), 6 caixas
+     ainda cabem numa linha sem rolar. Com 170px o Auto desistia e caía no tamanho P com rolagem. */
+  min-width: 130px;
   max-width: 100%;
   background: var(--superficie);
   border: 1px solid var(--borda);
   border-radius: 12px;
-  padding: var(--e-3);
+  padding: var(--pad-caixa);
   display: flex;
   flex-direction: column;
   gap: var(--e-2);
   scroll-margin-top: calc(var(--alt-cabecalho, 160px) + var(--e-4));
   container-type: inline-size;
 }
+/* Self em pé: espaço interno mínimo (4px), a tela de venda é estreita e precisa de cada pixel. */
+.caixa.retrato { --h-tela: calc(var(--altura-tela) * var(--fator-retrato)); --pad-caixa: 4px; }
+/* Self em pé: número e etiqueta ficam POR CIMA do topo da tela, numa faixa translúcida, e a
+   tela sobe até o alto do cartão. O cartão fica ~40px mais baixo e o ajuste Auto (que mede o
+   cartão de verdade) devolve essa altura para a tela. Cores fixas da tela (claras), porque o
+   fundo é sempre a imagem do self, no tema claro e no escuro. Cliques passam para a tela. */
+/* A linha de baixo (estado + vendas) faz o mesmo na base da tela. A faixa do alerta sobe e
+   fica logo acima dela. --borda-extra: o alerta engrossa a borda e tira do espaço interno. */
+.caixa.retrato .cab, .caixa.retrato .info {
+  --dentro: calc(var(--pad-caixa) - var(--borda-extra, 0px) + 1px);
+  /* Texto claro nos dois temas: o fundo é sempre a imagem do self. */
+  --texto: var(--tela-texto); --texto-2: var(--tela-texto-2);
+  position: absolute; z-index: 4;
+  left: var(--dentro); right: var(--dentro);
+  padding: 0 var(--e-2);
+  color: var(--tela-texto);
+  pointer-events: none;
+}
+.caixa.retrato .cab {
+  top: var(--dentro);
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(color-mix(in srgb, var(--tela-fundo) 72%, transparent), color-mix(in srgb, var(--tela-fundo) 35%, transparent));
+}
+.caixa.retrato .info {
+  bottom: var(--dentro);
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(color-mix(in srgb, var(--tela-fundo) 35%, transparent), color-mix(in srgb, var(--tela-fundo) 78%, transparent));
+}
+.caixa.retrato :is(.num, .meta) { text-shadow: 0 1px 3px rgb(0 0 0 / 70%); }
+.caixa.retrato :is(.cab .num, .cab .tag-tipo, .info .extra) { pointer-events: auto; }
+.caixa.retrato .cab .tag-tipo { color: var(--tela-texto-2); border-color: color-mix(in srgb, var(--tela-texto) 35%, transparent); background: color-mix(in srgb, var(--tela-fundo) 45%, transparent); }
+/* Alerta: a faixa fica acima da linha de baixo (30px), sem cantos arredondados embaixo. */
+.caixa.retrato:has(.info:not([hidden])) .tela-alerta { bottom: 31px; border-radius: 0; }
+/* Self deitado largo: número, estado e etiqueta numa linha só, em cima da tela. A linha de
+   baixo gastava ~38px por fileira; com 2 fileiras a tela cresce ~20%. Quem decide é o ajuste
+   das telas em painel.js (data-linha="unica" quando a tela tem 320px ou mais), que já conta
+   essa diferença de altura. Cartão estreito, self em pé e PDV normal: linha embaixo, como antes. */
+.caixa[data-linha='unica'] {
+  display: grid;
+  grid-template-columns: auto auto minmax(min-content, 1fr) minmax(0, max-content);
+  grid-template-rows: 34px auto;
+  align-items: center;
+  column-gap: 0;
+  row-gap: var(--e-2);
+}
+.caixa[data-linha='unica'] .cab { display: contents; }
+.caixa[data-linha='unica'] .num { grid-area: 1 / 1; min-width: max-content; overflow: visible; }
+.caixa[data-linha='unica'] .cab .selo { grid-area: 1 / 2; margin-left: var(--e-2); }
+.caixa[data-linha='unica'] .info { grid-area: 1 / 3; min-width: 0; margin-left: var(--e-3); }
+/* Os detalhes (vendas, NFC-e) não contam no tamanho da coluna: usam só o que sobrar. */
+.caixa[data-linha='unica'] .meta .extra { flex: 1 1 auto; contain: inline-size; }
+/* A etiqueta (ex.: nome de quem opera o self) encolhe antes do estado. */
+.caixa[data-linha='unica'] .cab .tag-tipo { grid-area: 1 / 4; margin-left: var(--e-2); justify-self: end; max-width: min(24cqi, 100%); }
+.caixa[data-linha='unica'] .tela-area { grid-area: 2 / 1 / 3 / -1; }
 .caixa .info { display: flex; flex-direction: column; gap: var(--e-2); }
+/* Faixa por cima (self deitado): a mesma linha única, mas SOBRE o topo da tela, numa faixa
+   translúcida (como no self em pé). painel.js marca data-linha="sobre" sempre que caberia a
+   linha única; o tamanho da tela continua o de antes. Cores fixas claras: o fundo é a imagem. */
+.caixa[data-linha='sobre'] {
+  display: grid;
+  grid-template-columns: auto auto minmax(min-content, 1fr) minmax(0, max-content);
+  grid-template-rows: 34px auto;
+  align-items: center;
+  column-gap: 0;
+  row-gap: 0;
+}
+.caixa[data-linha='sobre']::before {
+  content: ''; grid-area: 1 / 1 / 2 / -1; align-self: stretch; z-index: 3; pointer-events: none;
+  margin: 1px; border-radius: 6px 6px 0 0;
+  background: linear-gradient(color-mix(in srgb, var(--tela-fundo) 78%, transparent), color-mix(in srgb, var(--tela-fundo) 40%, transparent));
+}
+.caixa[data-linha='sobre'] .cab { display: contents; }
+.caixa[data-linha='sobre'] :is(.num, .cab .selo, .info, .cab .tag-tipo) {
+  --texto: var(--tela-texto); --texto-2: var(--tela-texto-2);
+  position: relative; z-index: 4; color: var(--tela-texto); pointer-events: none;
+}
+.caixa[data-linha='sobre'] :is(.num, .meta) { text-shadow: 0 1px 3px rgb(0 0 0 / 70%); }
+.caixa[data-linha='sobre'] :is(.num, .cab .tag-tipo, .info .extra) { pointer-events: auto; }
+.caixa[data-linha='sobre'] .num { grid-area: 1 / 1; min-width: max-content; overflow: visible; padding-left: var(--e-2); }
+.caixa[data-linha='sobre'] .cab .selo { grid-area: 1 / 2; margin-left: var(--e-2); }
+.caixa[data-linha='sobre'] .info { grid-area: 1 / 3; min-width: 0; margin-left: var(--e-3); }
+.caixa[data-linha='sobre'] .meta .extra { flex: 1 1 auto; contain: inline-size; }
+.caixa[data-linha='sobre'] .cab .tag-tipo {
+  grid-area: 1 / 4; margin: 0 var(--e-2) 0 var(--e-2); justify-self: end; max-width: min(24cqi, 100%);
+  color: var(--tela-texto-2); border-color: color-mix(in srgb, var(--tela-texto) 35%, transparent); background: color-mix(in srgb, var(--tela-fundo) 45%, transparent);
+}
+.caixa[data-linha='sobre'] .tela-area { grid-area: 1 / 1 / 3 / -1; }
 
 /* Cartão estreito: o texto acompanha a largura do cartão, mas as linhas têm altura FIXA.
    Se a altura mudasse com o tamanho, o ajuste Auto entraria em vaivém (telas pulando). */
@@ -423,8 +652,8 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   position: relative;
   width: 100%;
   aspect-ratio: var(--aspecto);
-  max-height: var(--altura-tela);
-  background: #05070a;
+  max-height: var(--h-tela);
+  background: var(--tela-fundo);
   border: 1px solid var(--borda);
   border-radius: 6px;
   overflow: hidden;
@@ -432,8 +661,59 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 }
 .tela-wrap .tela { position: absolute; inset: 0; }
 .tela-wrap .tela > div { background: transparent !important; }
+/* Cópia reduzida em alta qualidade, por cima do noVNC (ver desenharNitida em painel.js). */
+.tela-nitida { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Controle no próprio cartão (self deitado): borda de foco grossa, o clique vai para o caixa
+   (sem a camada de ampliar) e uma barrinha no canto com "Soltar" (e "Ampliar" para a TI). */
+.caixa.controlando { border-color: var(--foco) !important; box-shadow: 0 0 0 2px var(--foco); }
+.caixa.controlando .tela-toque { display: none; }
+.caixa.controlando .tela-wrap .tela canvas { cursor: default !important; }
+/* A barrinha é uma aba presa no alto do cartão, POR FORA (no vão acima dele): não cobre nada
+   da tela do self. Mesma cor da borda de controle, para ler como parte do cartão. */
+/* Alinhada à borda: o canto do cartão sob a aba fica reto e a aba encosta na borda de foco
+   (1px da borda + 2px do anel), como uma aba de pasta. */
+.caixa.controlando { border-top-right-radius: 0; }
+.controle-barra {
+  position: absolute; z-index: 6; right: -3px; bottom: calc(100% + 1px);
+  display: flex; align-items: center; gap: var(--e-2);
+  height: 32px; padding: 0 4px 0 var(--e-4); border-radius: 14px 14px 0 0;
+  background: var(--foco); color: var(--fundo);
+  font-size: var(--t-apoio); font-weight: 700;
+}
+.controle-estado { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.controle-dica { font-weight: 500; opacity: .7; white-space: nowrap; margin-right: var(--e-2); }
+.controle-barra.sem-dica .controle-dica { display: none; }
+.controle-barra.sem-estado .controle-estado { font-size: 0; gap: 0; }
+/* "Ler balança": aba à esquerda, no alto do cartão controlado (o canto sob ela fica reto). */
+.caixa.controlando:has(.controle-balanca:not([hidden])) { border-top-left-radius: 0; }
+.controle-balanca {
+  position: absolute; z-index: 6; left: -3px; bottom: calc(100% + 1px);
+  display: flex; align-items: center; height: 32px; padding: 0 4px;
+  border-radius: 14px 14px 0 0; background: var(--foco);
+}
+.controle-balanca[hidden] { display: none; }
+.controle-balanca { overflow: hidden; }
+.controle-balanca button { flex: 0 1 auto; min-width: 0; }
+/* Fora do zero, pronto para zerar: o botão se destaca (o próximo clique zera). */
+.controle-balanca.fora button[data-proximo='zerar'] { background: var(--alerta); color: #000; border-color: var(--alerta); }
+.controle-balanca button {
+  min-height: 24px; max-width: 100%; padding: 0 var(--e-3); font-size: 12px; font-weight: 700;
+  background: var(--fundo); color: var(--foco); border-color: var(--fundo); border-radius: 999px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.controle-balanca button[aria-disabled='true'] { opacity: .75; cursor: progress; }
+.controle-balanca.ok button { color: var(--ok); }
+.controle-balanca.fora button { color: var(--alerta); }
+.controle-balanca.erro button { color: var(--critico); }
+.controle-estado::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.controle-barra button {
+  min-height: 24px; padding: 0 var(--e-3); font-size: 12px; font-weight: 700;
+  background: var(--fundo); color: var(--foco); border-color: var(--fundo); border-radius: 999px;
+}
+.controle-barra .secundario { background: transparent; color: var(--fundo); border-color: color-mix(in srgb, var(--fundo) 45%, transparent); }
+.tela-nitida[hidden] { display: none; }
 /* Última imagem guardada enquanto a miniatura está pausada (fora da vista). */
-.tela-congelada { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tela-congelada { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .tela-msg {
   position: absolute;
   inset: 0;
@@ -441,9 +721,9 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   place-items: center;
   padding: var(--e-3);
   text-align: center;
-  color: var(--texto-2);
+  color: var(--tela-texto-2);
   font-size: var(--t-apoio);
-  background: color-mix(in srgb, #05070a 70%, transparent);
+  background: color-mix(in srgb, var(--tela-fundo) 70%, transparent);
 }
 .caixa.sem-imagem .tela { opacity: .35; }
 /* Camada que recebe o clique de ampliar (a miniatura VNC consome os eventos de mouse). */
@@ -464,7 +744,16 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 /* Notas sem autorização: texto claro com o sinal vermelho só num ponto (não pinta o cartão). */
 .notas-pendentes { color: var(--texto); font-weight: 650; }
 .notas-pendentes::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--critico); vertical-align: 1px; }
+/* Tara do dia: aviso de começo de dia (âmbar); vira vermelho quando já vendeu sem tara. */
+.tara-dia { color: var(--texto); font-weight: 650; }
+.tara-dia::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--alerta); vertical-align: 1px; }
+.tara-dia.atrasada::before { background: var(--critico); }
 .caixa .meta .extra { color: var(--texto-2); font-size: var(--t-apoio); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Operadora do PDV normal: linha própria embaixo, altura fixa (o ajuste Auto não fica pulando). */
+.caixa .operadora {
+  color: var(--texto-2); font-size: var(--t-apoio); height: 20px; line-height: 20px; margin-top: calc(-1 * var(--e-1, 4px));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* Cor do estado (livre verde, em venda azul, pagamento roxo): só no ponto, no rótulo e
    numa borda fina. O fundo fica neutro, para o alerta ser a única coisa forte na tela. */
@@ -500,10 +789,10 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   cursor: default;
 }
 .tela-alerta .aviso { display: grid; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; flex: 0 1 auto; }
-/* Motivo e tempo numa linha só: o tempo nunca some; o motivo corta com reticências (texto
-   inteiro na dica do cartão e na fila). */
+/* Motivo ao lado do tempo: o tempo nunca some; o motivo quebra em até 2 linhas (numa só,
+   "Balança ficou com peso" virava "Balança ficou co…" em qualquer altura de tela). */
 .tela-alerta .aviso-topo { display: flex; align-items: baseline; gap: var(--e-2); font-size: var(--t-alerta); min-width: 0; }
-.tela-alerta .aviso-topo strong { font-weight: 700; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.tela-alerta .aviso-topo strong { font-weight: 700; min-width: 0; flex: 1; overflow: hidden; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; }
 .caixa .cab .selo { flex: none; margin-left: auto; font-size: var(--t-corpo); padding: 2px 8px; }
 /* Etiqueta do PDV normal na visão "Todos": neutra (não é estado), contorno fino.
    O número do PDV nunca é cortado: quem encolhe é a etiqueta ("PDV normal" -> "Normal" -> reticências). */
@@ -524,8 +813,10 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 :root[data-tela-baixa] .tela-alerta .linha2 { display: none; }
 :root[data-tela-baixa] .tela-alerta { gap: 4px; padding: 6px var(--e-2) var(--e-2); max-height: none; }
 :root[data-tela-baixa] .tela-alerta .aviso-topo { font-size: var(--t-titulo); }
+/* Motivo em até 2 linhas: numa só, "Balança ficou com peso" virava "Balança ficou c…". */
+:root[data-tela-baixa] .tela-alerta .aviso-topo strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; }
 .tela-alerta .acoes { display: flex; flex: none; }
-.tela-alerta .acao-principal { flex: 1; font-size: var(--t-corpo); font-weight: 700; min-height: 44px; background: var(--alerta); border-color: var(--alerta); color: #1d1405; }
+.tela-alerta .acao-principal { flex: 1; font-size: var(--t-corpo); font-weight: 700; min-height: 44px; background: var(--alerta); border-color: var(--alerta); color: var(--sobre-alerta); }
 /* Cartão largo (monitor grande): texto à esquerda e botão à direita, numa faixa só. A faixa
    cobre ~1/4 da tela do cliente em vez de quase metade. */
 @container (min-width: 360px) {
@@ -542,18 +833,23 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 .caixa.em-alerta:not(.atendido) .acao-principal:hover { background: color-mix(in srgb, var(--alerta) 85%, white); }
 
 /* Alerta: a moldura mais forte da tela (3px) e o único elemento que pulsa. */
-.caixa.em-alerta { --cor: var(--alerta); border: 3px solid var(--alerta); padding: calc(var(--e-3) - 2px); background: color-mix(in srgb, var(--alerta) 7%, var(--superficie)); }
+/* Grupo do alerta: troca o âmbar pela cor do grupo em tudo que usa --alerta dentro do elemento. */
+.g-fiscal { --alerta: var(--g-fiscal); --alerta-fundo: var(--g-fiscal-fundo); --sobre-alerta: var(--g-fiscal-sobre); }
+.g-balanca { --alerta: var(--g-balanca); --alerta-fundo: var(--g-balanca-fundo); --sobre-alerta: var(--g-balanca-sobre); }
+.g-pagamento { --alerta: var(--g-pagamento); --alerta-fundo: var(--g-pagamento-fundo); --sobre-alerta: var(--g-pagamento-sobre); }
+.g-caixa { --alerta: var(--critico); --alerta-fundo: var(--critico-fundo); --sobre-alerta: var(--sobre-critico); }
+.caixa.em-alerta { --cor: var(--alerta); border: 3px solid var(--alerta); --borda-extra: 2px; padding: calc(var(--pad-caixa) - var(--borda-extra)); background: color-mix(in srgb, var(--alerta) 7%, var(--superficie)); }
 .caixa.em-alerta .tela-wrap { border-color: var(--alerta); }
 .caixa.em-alerta.p3 { --cor: var(--critico); border-color: var(--critico); background: color-mix(in srgb, var(--critico) 8%, var(--superficie)); }
 .caixa.em-alerta.p3 .tela-wrap { border-color: var(--critico); }
 .caixa.em-alerta.p3 .tela-alerta { background: color-mix(in srgb, var(--critico-fundo) 94%, transparent); border-top-color: var(--critico); }
 .caixa.em-alerta.p3 .tela-alerta .linha2 { color: color-mix(in srgb, var(--texto) 80%, var(--critico)); }
-.caixa.em-alerta.p3 .acao-principal { background: var(--critico); border-color: var(--critico); color: #1f0a0b; }
+.caixa.em-alerta.p3 .acao-principal { background: var(--critico); border-color: var(--critico); color: var(--sobre-critico); }
 .caixa.em-alerta.p3:not(.atendido) .acao-principal:hover { background: color-mix(in srgb, var(--critico) 85%, white); }
 /* Atendido: alguém está indo. O cartão sai do primeiro plano (borda fina tracejada, fundo
    neutro, sem pulso, estado "A caminho" embaixo): de longe, dois cartões não parecem duas
    emergências. O motivo e o tempo continuam, em cinza. O botão vira "Liberar caixa", neutro. */
-.caixa.em-alerta.atendido { border: 2px dashed color-mix(in srgb, var(--alerta) 70%, var(--borda)); padding: calc(var(--e-3) - 1px); background: var(--superficie); }
+.caixa.em-alerta.atendido { border: 2px dashed color-mix(in srgb, var(--alerta) 70%, var(--borda)); --borda-extra: 1px; padding: calc(var(--pad-caixa) - var(--borda-extra)); background: var(--superficie); }
 .caixa.em-alerta.atendido.p3 { border-color: color-mix(in srgb, var(--critico) 70%, var(--borda)); background: var(--superficie); }
 .caixa.em-alerta.atendido .tela-wrap { border-color: var(--borda); }
 .caixa.em-alerta.atendido .tela-alerta { background: color-mix(in srgb, var(--superficie-2) 96%, transparent); border-top: 2px dashed color-mix(in srgb, var(--cor) 70%, var(--borda)); }
@@ -604,6 +900,21 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   transition: opacity .28s ease-out;
 }
 .zoom.aberto .zoom-fundo { opacity: 1; }
+/* "Ao lado": sem fundo escuro e sem bloquear o painel; só a janela recebe cliques. As telas
+   abrem espaço à direita (o painel.js calcula --caixa-ao-lado). */
+.zoom.lado { pointer-events: none; }
+.zoom.lado .zoom-fundo { display: none; }
+.zoom.lado .zoom-janela { pointer-events: auto; box-shadow: 0 8px 28px rgb(0 0 0 / 40%); }
+.zoom.lado .zoom-barra { height: auto; min-height: 92px; flex-wrap: wrap; align-content: center; row-gap: var(--e-2); padding-block: var(--e-2); }
+/* 1ª linha: título, estado, "No centro" e Fechar; 2ª: os outros botões e o resultado da balança. */
+.zoom.lado .zoom-barra > * { order: 2; }
+.zoom.lado .zoom-barra strong { order: 0; flex: 1 1 35%; }
+.zoom.lado .zoom-estado { order: 0; margin-right: 0; }
+.zoom.lado #zoomModo, .zoom.lado #zoomFechar { order: 1; }
+.zoom.lado .zoom-barra .secundario { margin-right: 0; }
+#app.com-caixa-ao-lado { padding-right: var(--caixa-ao-lado, 0px); }
+.zoom-barra .modo { background: transparent; color: var(--texto-2); font-size: var(--t-apoio); }
+.zoom-barra .modo[aria-pressed="true"] { color: var(--texto); }
 .zoom-janela {
   position: absolute;
   display: flex;
@@ -633,13 +944,53 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 .zoom-estado { color: var(--texto-2); font-size: var(--t-apoio); margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Controlando o caixa de um cliente: impossível não perceber. */
 .zoom.controlando .zoom-janela { border: 2px solid var(--foco); }
-.zoom.controlando .zoom-estado { color: var(--foco); font-weight: 700; font-size: var(--t-corpo); display: inline-flex; align-items: center; gap: var(--e-2); }
+/* Controlando: só o ponto e a borda (o texto fica para o leitor de tela; na barra cortava o
+   resultado do "Ler balança"). */
+.zoom.controlando .zoom-estado { color: var(--foco); font-weight: 700; font-size: 0; display: inline-flex; align-items: center; gap: var(--e-2); }
 .zoom.controlando .zoom-estado::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--foco); }
 /* Ctrl+Alt+Del: discreto e afastado do Fechar (pede confirmação ao clicar). */
 .zoom-barra .secundario { background: transparent; color: var(--texto-2); font-size: var(--t-apoio); margin-right: var(--e-5); }
-.zoom-tela { position: relative; flex: 1; width: var(--tela-w, 100%); margin-inline: auto; background: #05070a; }
+/* "Ler balança": o resultado fica ao lado do botão; o peso em destaque, o erro em âmbar. */
+.zoom-barra #zoomBalanca { margin-right: var(--e-3); }
+/* Até 2 linhas: numa janela estreita quem encolhe primeiro é o título (o resultado é o que se veio ver). */
+.zoom-balanca {
+  flex: 0 1 auto; min-width: 8em; max-width: 22em; color: var(--texto-2); font-size: var(--t-apoio); line-height: 1.2;
+  text-align: right; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-balanca[hidden] { display: none; }
+.zoom-barra strong { flex-shrink: 3; }
+.zoom-balanca.ok { color: var(--texto); font-weight: 600; }
+.zoom-balanca.erro, .zoom-balanca.fora { color: var(--alerta); }
+.zoom-barra #zoomZerar { margin-right: var(--e-2); color: var(--alerta); border-color: var(--alerta); }
+.zoom-barra #zoomZerar.confirmar { color: var(--critico); border-color: var(--critico); }
+.zoom-barra #zoomZerar[aria-disabled="true"] { color: var(--texto-2); border-color: var(--borda); opacity: .6; cursor: not-allowed; }
+.zoom-barra [aria-disabled="true"]#zoomBalanca { opacity: .6; cursor: default; }
+.zoom-tela { position: relative; flex: 1; width: var(--tela-w, 100%); margin-inline: auto; background: var(--tela-fundo); }
 .zoom-previa, .zoom-vnc { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zoom-vnc > div { background: transparent !important; }
+/* Cópia nítida sobre o canvas do noVNC (posição e tamanho vêm do painel.js); cliques passam. */
+.zoom-nitida { position: absolute; pointer-events: none; }
+.zoom-nitida[hidden] { display: none; }
+/* Self em pé: tela à esquerda e lupa em tamanho real à direita, no espaço que sobrava. */
+.zoom-janela.com-lupa .zoom-tela { margin-inline: 12px auto; }
+.zoom-lupa {
+  position: absolute;
+  top: calc(var(--lupa-topo, 52px) + 12px); bottom: 12px; right: 12px;
+  width: var(--lupa-w, 0px);
+  background: var(--tela-fundo);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.zoom-lupa[hidden] { display: none; }
+.zoom-lupa canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zoom-lupa-dica {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: var(--e-5, 24px);
+  text-align: center; color: var(--tela-texto-2); font-size: var(--t-corpo); text-wrap: balance;
+}
+.zoom-lupa-dica[hidden] { display: none; }
 /* Self de toque não tem cursor; o noVNC copiaria esse cursor "vazio" e o mouse sumiria.
    Forçamos a seta normal (o !important vence o estilo que o noVNC aplica no canvas). */
 .zoom-vnc canvas { cursor: default !important; }
@@ -666,8 +1017,8 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 .zoom-alerta .tempo { font-weight: 700; margin-left: var(--e-2); }
 .zoom-alerta .za-apoio { color: var(--texto-2); margin-left: var(--e-1); }
 .zoom-alerta .selo { vertical-align: 2px; margin-left: var(--e-2); }
-.zoom-alerta .za-acao { flex: none; min-height: 40px; min-width: 150px; font-weight: 700; background: var(--alerta); border-color: var(--alerta); color: #1d1405; }
-.zoom-alerta.p3 .za-acao { background: var(--critico); border-color: var(--critico); color: #1f0a0b; }
+.zoom-alerta .za-acao { flex: none; min-height: 40px; min-width: 150px; font-weight: 700; background: var(--alerta); border-color: var(--alerta); color: var(--sobre-alerta); }
+.zoom-alerta.p3 .za-acao { background: var(--critico); border-color: var(--critico); color: var(--sobre-critico); }
 .zoom-alerta.neutro .za-acao { background: var(--superficie); border-color: var(--borda); color: var(--texto); }
 .zoom-barra .secundario.confirmar { color: var(--critico); border-color: var(--critico); }
 
@@ -682,8 +1033,8 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   font-size: var(--t-alerta);
   font-weight: 650;
   line-height: 1.4;
-  color: var(--texto);
-  background: color-mix(in srgb, #05070a 78%, transparent);
+  color: var(--tela-texto);
+  background: color-mix(in srgb, var(--tela-fundo) 78%, transparent);
   text-wrap: balance;
 }
 /* Fechar: neutro. O destaque da janela é a ação do alerta (cheia na cor do sinal). */
@@ -695,7 +1046,7 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 
 /* Liberação com prazo para desfazer, e confirmação depois (também sobre a tela). */
 .tela-alerta .liberando { font-size: var(--t-corpo); font-weight: 650; color: var(--texto-2); }
-.tela-alerta:has(.liberado) { background: color-mix(in srgb, #0d2416 94%, transparent); border-top-color: var(--ok); }
+.tela-alerta:has(.liberado) { background: color-mix(in srgb, var(--ok-fundo) 94%, transparent); border-top-color: var(--ok); }
 .tela-alerta .liberado { font-size: var(--t-alerta); font-weight: 700; color: var(--texto); }
 
 /* Botão fixo quando algum caixa ficou fora da tela */
@@ -715,7 +1066,7 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
 }
 .fora-tela:hover { background: color-mix(in srgb, var(--texto) 88%, black); }
-.fora-tela.com-alerta { background: var(--alerta); border-color: var(--alerta); color: #1d1405; }
+.fora-tela.com-alerta { background: var(--alerta); border-color: var(--alerta); color: var(--sobre-alerta); }
 
 /* Sem conexão: tracejado, esmaecido, mas com texto legível. */
 .caixa.offline { background: var(--superficie-2); border-style: dashed; }
@@ -742,6 +1093,20 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
 .tela-login label { display: grid; gap: 6px; color: var(--texto-2); font-size: var(--t-apoio); }
 .tela-login .erro { color: var(--critico); min-height: 1.4em; margin: 0; }
 .tela-login .aviso-caps { color: var(--alerta); font-size: var(--t-apoio); margin: 0; }
+.tela-login label[hidden] { display: none; }
+/* Primeiro acesso: explicação e regra da senha, abaixo do título e dos campos */
+.tela-login .apoio-login { margin: 0; color: var(--texto-2); font-size: var(--t-apoio); text-wrap: pretty; }
+.tela-login .link-login {
+  justify-self: center;
+  background: none;
+  border: 0;
+  padding: var(--e-2);
+  color: var(--texto-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 0;
+}
+.tela-login .link-login:hover { color: var(--texto); }
 
 @media (max-width: 640px) {
   /* No celular o cabeçalho fixo tomaria a tela toda: ele rola junto. */
@@ -749,3 +1114,344 @@ main.desatualizado, .fila.desatualizado { opacity: .45; filter: grayscale(.8); }
   main, .fila, .faixa-conexao { padding-left: var(--e-4); padding-right: var(--e-4); }
 
 }
+
+/* Gerente: janela de senhas (a própria e a dos fiscais da loja) */
+.dlg-senhas {
+  width: min(520px, calc(100vw - 2 * var(--e-4)));
+  max-height: calc(100vh - 2 * var(--e-4));
+  padding: var(--e-6);
+  background: var(--superficie);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+}
+.dlg-senhas::backdrop { background: rgb(0 0 0 / .6); }
+.dlg-senhas .dlg-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); margin-bottom: var(--e-4); }
+.dlg-senhas h2 { margin: 0; font-size: var(--t-titulo); }
+.dlg-senhas h3 { margin: var(--e-5) 0 var(--e-2); font-size: var(--t-corpo); color: var(--texto-2); font-weight: 600; }
+.dlg-senhas .apoio { color: var(--texto-3); font-size: var(--t-apoio); margin: 0 0 var(--e-3); }
+.dlg-senhas .linha-usuario {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--e-3);
+  padding: var(--e-3) 0; border-top: 1px solid var(--borda);
+}
+.dlg-senhas .linha-usuario small { display: block; color: var(--texto-3); font-size: var(--t-apoio); }
+.dlg-senhas form { display: grid; gap: var(--e-4); }
+.dlg-senhas label { display: grid; gap: 6px; color: var(--texto-2); font-size: var(--t-apoio); }
+.dlg-senhas label[hidden] { display: none; }
+.dlg-senhas .erro { color: var(--critico); min-height: 1.4em; margin: 0; }
+.dlg-senhas .ok { color: var(--ok); margin: 0 0 var(--e-3); }
+.dlg-senhas .botoes { display: flex; justify-content: flex-end; gap: var(--e-2); }
+
+/* ============================================================ visual "launcher" (inspirado no
+   Hydra Launcher): cantos de 6–8px, botão principal branco, item escolhido preenchido em
+   cinza, e um pontilhado verde-água bem fraco no pé da lateral e na tela de login.
+   Cor continua sendo estado: o verde-água é só decoração de fundo, nunca em caixa ou alerta. */
+:root { --raio: 6px; --destaque: #2dd4bf; }
+body { font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; }
+button, input, .filtros select { border-radius: var(--raio); }
+button { border-color: var(--borda-forte); }
+input, .filtros select { background: var(--fundo); border-color: var(--borda-forte); }
+button.primario {
+  background: var(--primario); color: var(--sobre-primario); border-color: var(--primario); font-weight: 700;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / .25), 0 2px 4px -2px rgb(0 0 0 / .25);
+}
+button.primario:hover { background: var(--primario-hover); opacity: 1; }
+
+/* Lateral */
+.lateral { isolation: isolate; }
+.lateral::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(to top, transparent 0, var(--superficie) 240px),
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--destaque) 22%, transparent) 1px, transparent 1.5px) 0 0 / 8px 8px;
+}
+.contadores { border-radius: 8px; }
+.segmentos { border-radius: 8px; }
+.segmentos button { border-radius: var(--raio); }
+.segmentos button[aria-pressed='true'] { background: var(--cinza-ativo); }
+.segmentos button:hover:not([aria-pressed='true']) { background: color-mix(in srgb, var(--cinza-ativo) 60%, transparent); }
+.lat-acao, .lat-sair { border-radius: var(--raio); }
+.lat-acao:hover, .lat-sair:hover { background: var(--cinza-ativo); }
+.lat-avatar { background: var(--cinza-ativo); border-color: var(--borda-forte); }
+.lat-rotulo { font-weight: 700; letter-spacing: .08em; }
+.alca-recolher { background: var(--cinza-ativo); border-color: var(--borda-hover); }
+
+/* Topo, cartões, janelas */
+.cabecalho { background: var(--superficie); }
+.caixa { border-radius: 8px; }
+.caixa.em-alerta:not(.atendido)::after { border-radius: 12px; }
+.fila-mais, .dlg-senhas { border-radius: 8px; }
+.dlg-senhas::backdrop { background: rgb(0 0 0 / 70%); backdrop-filter: blur(2px); }
+
+/* Login: cartão com borda fina sobre o pontilhado verde-água no canto, como no site. */
+.tela-login {
+  background:
+    radial-gradient(ellipse 60% 55% at 0% 100%, transparent 0, var(--fundo) 100%),
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--destaque) 45%, transparent) 1px, transparent 1.5px) 0 0 / 8px 8px,
+    var(--fundo);
+}
+.tela-login form { border-radius: 10px; box-shadow: 0 24px 48px -12px rgb(0 0 0 / .6); }
+
+
+/* ------------------------------------------------------------ fila esvaziou
+   O último alerta saiu: o check se desenha e a frase aparece logo depois (uma vez só).
+   Com movimento reduzido, os dois só aparecem por opacidade. */
+.fila .vazia.recem .vazia-ok path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: desenhar-ok 480ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards; }
+.fila .vazia.recem .vazia-txt { opacity: 0; animation: surgir-ok 360ms cubic-bezier(0.16, 1, 0.3, 1) 260ms forwards; }
+@keyframes desenhar-ok { to { stroke-dashoffset: 0; } }
+@keyframes surgir-ok { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+.fila .vazia-txt { display: inline-block; }
+@media (prefers-reduced-motion: reduce) {
+  .fila .vazia.recem .vazia-ok path { stroke-dashoffset: 0; animation: none; }
+  .fila .vazia.recem .vazia-ok { animation: surgir-ok-fade 300ms ease-out both; }
+  .fila .vazia.recem .vazia-txt { animation: surgir-ok-fade 300ms ease-out 120ms both; }
+}
+@keyframes surgir-ok-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ============================================================ temas
+   Escolhido em cada computador (botão "Tema" na lateral; tema.js). Escuro (zinco) é o padrão.
+   Grafite e Preto só mudam o clima dos neutros; Claro é para loja muito iluminada, onde o
+   escuro reflete. Em todos, a cor continua sendo estado, e a tela do caixa continua escura. */
+:root[data-tema='grafite'] {
+  --fundo: #0b1120;
+  --superficie: #111a2b;
+  --superficie-2: #1b2638;
+  --borda: #253246;
+  --borda-forte: #334155;
+  --borda-hover: #475569;
+  --cinza-ativo: #22304a;
+  --texto: #f1f5f9;
+  --texto-2: #a8b4c6;
+  --texto-3: #8b98ad;
+  --foco: #f1f5f9;
+  --primario: #f1f5f9;
+  --primario-hover: #dbe2ec;
+  --sobre-primario: #0f172a;
+}
+:root[data-tema='preto'] {
+  --fundo: #000000;
+  --superficie: #0a0a0a;
+  --superficie-2: #171717;
+  --borda: #242424;
+  --borda-forte: #333333;
+  --borda-hover: #474747;
+  --cinza-ativo: #222222;
+  --texto: #ffffff;
+  --texto-2: #a6a6a6;
+  --texto-3: #8f8f8f;
+  --foco: #ffffff;
+  --primario: #ffffff;
+  --primario-hover: #e5e5e5;
+  --sobre-primario: #000000;
+}
+/* Claro: os sinais escurecem um degrau para ler bem sobre branco (texto de 4,5:1 ou mais), e
+   o texto sobre âmbar e vermelho cheios vira branco. */
+:root[data-tema='claro'] {
+  color-scheme: light;
+  /* Off-white levemente quente (papel), em vez de branco puro, que cansava e ofuscava. */
+  --fundo: #eceae4;
+  --superficie: #f6f5f1;
+  --superficie-2: #ebe9e3;
+  --borda: #dcd9d1;
+  --borda-forte: #cdc9c0;
+  --borda-hover: #a19d94;
+  --cinza-ativo: #e2dfd8;
+  --texto: #18181b;
+  --texto-2: #52525b;
+  --texto-3: #686872;
+  --livre: #64748b;
+  --venda: #2563eb;
+  --pagamento: #7c3aed;
+  --fechado: #0e7490;
+  --alerta: #b45309;
+  --alerta-fundo: #fff4dc;
+  --critico: #dc2626;
+  --critico-fundo: #fdecec;
+  /* No Claro os sinais escurecem para o texto passar de 4,5:1 e âmbar/laranja/amarelo ficam
+     parecidos: o fundo de cada grupo é que separa (laranja rosado, amarelo-limão). */
+  --g-fiscal: #c2410c;
+  --g-fiscal-fundo: #ffe0cc;
+  --g-fiscal-sobre: #ffffff;
+  --g-balanca: #8a6a00;
+  --g-balanca-fundo: #fbf0a6;
+  --g-balanca-sobre: #ffffff;
+  --g-pagamento: #be185d;
+  --g-pagamento-fundo: #fde7f1;
+  --g-pagamento-sobre: #ffffff;
+  --ok: #15803d;
+  --ok-fundo: #e5f5ea;
+  --offline: #71717a;
+  --foco: #18181b;
+  --primario: #18181b;
+  --primario-hover: #3f3f46;
+  --sobre-primario: #fafafa;
+  --sobre-alerta: #ffffff;
+  --sobre-critico: #ffffff;
+  --destaque: #0d9488;
+}
+:root[data-tema='claro'] .caixa.em-alerta:not(.atendido) .acao-principal:hover { background: color-mix(in srgb, var(--alerta) 85%, black); }
+:root[data-tema='claro'] .caixa.em-alerta.p3:not(.atendido) .acao-principal:hover { background: color-mix(in srgb, var(--critico) 85%, black); }
+:root[data-tema='claro'] .tela-login form, :root[data-tema='claro'] .fila-mais, :root[data-tema='claro'] .dlg-senhas { box-shadow: 0 12px 32px -8px rgb(24 24 27 / .18); }
+:root[data-tema='claro'] .dlg-senhas::backdrop { background: rgb(24 24 27 / 40%); }
+/* Claro: cartão em papel um tom acima do fundo, com borda quente e sombra quase imperceptível.
+   Só a tela do caixa continua escura (tokens --tela-*). */
+:root[data-tema='claro'] .caixa {
+  --superficie: #fbfaf7;
+  --superficie-2: #f1efea;
+  --borda: #d9d5cc;
+  box-shadow: 0 1px 2px rgb(60 50 30 / .05), 0 2px 8px -4px rgb(60 50 30 / .08);
+}
+
+/* Janela "Organizar caixas". */
+.dlg-disposicao { width: min(480px, calc(100vw - 32px)); }
+.dlg-disposicao form { gap: var(--e-3); }
+.dlg-disposicao .apoio { margin: 0; }
+.dlg-disposicao textarea {
+  font: 600 18px/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace; color: var(--texto);
+  background: var(--fundo); border: 1px solid var(--borda-forte); border-radius: var(--raio, 6px);
+  padding: var(--e-2) var(--e-3); resize: vertical; caret-color: var(--texto);
+}
+.dlg-disposicao textarea:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.disp-exemplo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--texto-3); font-size: var(--t-apoio); }
+.disp-exemplo code { font: 600 14px ui-monospace, Consolas, monospace; color: var(--texto-2); background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 6px; padding: 2px 8px; }
+.disp-acoes { display: flex; justify-content: space-between; gap: var(--e-3); flex-wrap: wrap; }
+.disp-acoes button { min-height: 44px; }
+.dlg-disposicao .erro:empty { display: none; }
+
+/* ============================================================ Novidades (novidades.js)
+   Janela "O que há de novo" depois de cada atualização e tour que acende onde fica cada
+   coisa. Usado no painel, em Vendas da loja e nas Configurações. */
+#btnNovidades, #btnDuvidas { position: relative; }
+#btnNovidades.nov-tem::after, #btnDuvidas.nov-tem::after {
+  content: ''; position: absolute; top: 8px; left: 22px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--texto); box-shadow: 0 0 0 2px var(--superficie);
+}
+.nov-dlg {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0;
+  display: flex; flex-direction: column;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); border-radius: 14px;
+}
+.nov-dlg:not([open]) { display: none; }
+.nov-dlg::backdrop { background: rgb(0 0 0 / 70%); backdrop-filter: blur(2px); }
+:root[data-tema='claro'] .nov-dlg::backdrop { background: rgb(24 24 27 / 40%); }
+.nov-cab { padding: 24px 24px 12px; }
+.nov-cab h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+.nov-cab p { margin: 6px 0 0; color: var(--texto-2); font-size: 14px; }
+.nov-corpo { overflow: auto; padding: 0 24px; }
+.nov-versao { padding: 16px 0; border-top: 1px solid var(--borda); }
+.nov-versao:first-child { border-top: 0; padding-top: 8px; }
+.nov-versao-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.nov-versao h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.nov-data { color: var(--texto-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nov-itens { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: nov; }
+.nov-itens li {
+  counter-increment: nov; position: relative; padding: 12px 14px 12px 46px;
+  background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 12px;
+}
+.nov-itens li::before {
+  content: counter(nov); position: absolute; left: 14px; top: 12px; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  color: var(--destaque); border: 1px solid color-mix(in srgb, var(--destaque) 55%, transparent);
+}
+.nov-itens strong { display: block; font-size: 15px; }
+.nov-itens p { margin: 4px 0 0; color: var(--texto-2); font-size: 14px; line-height: 1.45; }
+.nov-itens small { display: block; margin-top: 6px; color: var(--texto-3); font-size: 12px; }
+.nov-mostrar { margin-top: 12px; }
+.nov-botoes { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.nov-dlg > .nov-botoes { padding: 16px 24px 20px; border-top: 1px solid var(--borda); }
+
+/* Tour: a camada segura cliques na página; o foco recorta o elemento com sombra gigante. */
+.nov-camada { position: fixed; inset: 0; z-index: 10000; }
+.nov-camada.nov-sem-alvo { background: rgb(0 0 0 / 75%); }
+:root[data-tema='claro'] .nov-camada.nov-sem-alvo { background: rgb(24 24 27 / 40%); }
+.nov-foco {
+  position: fixed; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--destaque), 0 0 0 200vmax rgb(0 0 0 / 75%);
+  transition: left .18s ease-out, top .18s ease-out, width .18s ease-out, height .18s ease-out;
+}
+:root[data-tema='claro'] .nov-foco { box-shadow: 0 0 0 2px var(--destaque), 0 0 0 200vmax rgb(24 24 27 / 40%); }
+.nov-balao {
+  position: fixed; width: min(340px, calc(100vw - 32px)); padding: 16px;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borda-forte); border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+}
+.nov-passo { display: flex; align-items: center; justify-content: space-between; color: var(--texto-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.nov-x { min-height: 32px; width: 32px; padding: 0; border: 0; background: transparent; color: var(--texto-2); font-size: 20px; line-height: 1; }
+.nov-balao h3 { margin: 2px 0 0; font-size: 16px; }
+.nov-balao p { margin: 6px 0 0; color: var(--texto-2); font-size: 14px; line-height: 1.45; }
+.nov-balao p.nov-onde { color: var(--texto-3); font-size: 13px; }
+.nov-balao .nov-botoes { margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) { .nov-foco { transition: none; } }
+
+/* ============================================================ Ver como (ver-como.js)
+   Aviso fixo enquanto a TI vê o painel como fiscal ou gerente; janela de escolha. */
+.vc-aviso {
+  position: fixed; right: 16px; bottom: 16px; z-index: 9000; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 16px;
+  background: var(--superficie); color: var(--texto);
+  border: 1px solid var(--destaque); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+}
+.vc-aviso span { font-size: 14px; line-height: 1.35; }
+.vc-aviso small { display: block; color: var(--texto-2); font-size: 12px; }
+.vc-aviso button { flex: none; }
+.vc-corpo { padding: 4px 24px 8px; display: grid; gap: 10px; }
+.vc-opcao {
+  display: grid; gap: 6px; padding: 12px 14px; cursor: pointer;
+  background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 12px;
+}
+.vc-opcao:has(input:checked) { border-color: var(--destaque); }
+.vc-opcao-cab { display: flex; align-items: center; justify-content: flex-start; gap: 10px; font-size: 15px; }
+.vc-opcao-cab input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--destaque); }
+.vc-opcao small { color: var(--texto-2); font-size: 13px; }
+.vc-opcao select { width: 100%; min-height: 40px; }
+.vc-erro { margin: 0; min-height: 1.3em; color: var(--critico); font-size: 13px; }
+.vc-dlg > form { display: contents; }
+.vc-dlg > form > .nov-botoes { padding: 16px 24px 20px; border-top: 1px solid var(--borda); }
+
+/* ============================================================ Dúvidas e sugestões (duvidas.js) */
+.dv-form { display: grid; gap: 10px; padding-top: 4px; }
+.dv-tipos { grid-template-columns: 1fr 1fr; justify-self: start; min-width: 240px; }
+.dv-ajuda { margin: 0; color: var(--texto-2); font-size: 13px; }
+.dv-form textarea {
+  width: 100%; min-height: 96px; resize: vertical; padding: 10px 12px; font: inherit; font-size: 14px;
+  color: var(--texto); background: var(--fundo); border: 1px solid var(--borda-forte); border-radius: 10px;
+}
+.dv-form textarea:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+.dv-enviar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.dv-enviar .vc-erro { flex: 1 1 200px; }
+.dv-contador { color: var(--texto-3); font-size: 12px; }
+.dv-ok { margin: 8px 0 0; color: var(--ok); font-size: 13px; }
+.dv-titulo-lista { margin: 20px 0 8px; font-size: 14px; color: var(--texto-2); font-weight: 600; }
+.dv-lista { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
+.dv-vazio { margin: 0 0 12px; color: var(--texto-3); font-size: 13px; }
+.dv-item { padding: 12px 14px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 12px; }
+.dv-item.dv-nova { border-color: var(--destaque); }
+.dv-item-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.dv-data { margin-left: auto; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.dv-sit { color: var(--texto-2); }
+.dv-sit.dv-respondida { color: var(--texto); font-weight: 600; }
+.dv-sit.dv-resolvida { color: var(--ok); }
+.dv-texto { margin: 6px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv-resposta { margin-top: 10px; padding: 8px 12px; border-left: 2px solid var(--destaque); background: var(--superficie); border-radius: 0 8px 8px 0; }
+.dv-resposta p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv-quem { color: var(--texto-3); font-size: 12px; }
+.dv-dlg > .nov-botoes { padding: 16px 24px 20px; border-top: 1px solid var(--borda); }
+.dv-parecidas { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--destaque); border-radius: 10px; background: var(--superficie-2); }
+.dv-parecidas-tit { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+.dv-faq { border-top: 1px solid var(--borda); padding: 6px 0; }
+.dv-faq:first-of-type { border-top: 0; }
+.dv-faq summary { cursor: pointer; font-size: 14px; font-weight: 550; padding: 4px 0; }
+.dv-faq p { margin: 4px 0 6px; color: var(--texto-2); font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv-faq button.texto { padding: 0; min-height: 32px; }
+.dv-faq-todas { margin: 4px 0 12px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px; }
+.dv-faq-todas > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.dv-faq-lista { margin-top: 6px; max-height: 260px; overflow: auto; }
+.dv-resposta.dv-ia { border-left-color: var(--texto-3); }
+.dv-nota { margin: 8px 0 0; color: var(--texto-2); font-size: 13px; }
+.dv-falar { margin-top: 6px; padding: 0; min-height: 32px; }
+.dv-dlg button.texto { border: 0; background: transparent; color: var(--texto); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; justify-self: start; }
+.dv-dlg button.texto:hover { color: var(--texto); background: transparent; text-decoration-thickness: 2px; }
+.dv-midias { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+.dv-midias a { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--borda); }
+.dv-midias img { display: block; max-width: 220px; max-height: 160px; object-fit: cover; }
+.dv-midias video { display: block; width: 100%; max-width: 480px; max-height: 300px; border-radius: 8px; background: #000; }

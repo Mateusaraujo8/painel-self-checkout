@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { RAIZ, config } from './config.js';
 import { info, aviso } from './log.js';
 import * as eventos from './eventos.js';
+import { diaDe, situacaoTaraDia } from './tara-dia.js';
 
 const ARQUIVO = path.join(RAIZ, 'data', 'checkouts.json');
 
@@ -16,9 +17,19 @@ export const TIPOS_ALERTA = {
   idade: { rotulo: 'Produto com restrição de idade', prioridade: 2 },
   peso: { rotulo: 'Divergência de peso', prioridade: 2 },
   cancelamento: { rotulo: 'Cancelamento de item (precisa do fiscal)', prioridade: 2 },
-  pagamento: { rotulo: 'Falha no pagamento', prioridade: 3 },
+  // Agente 1.23+: cartão recusado 2 vezes ou mais na mesma compra (cliente travado no self).
+  pagamento: { rotulo: 'Pagamento recusado', prioridade: 2 },
+  // Agente 1.24+: cartão aprovado e a venda não terminou (AcruxPDV travou/reiniciou depois de
+  // cobrar): o self fica em "Pagamento do documento iniciado" com R$ 0,00. Fiscal: OK e Espaço.
+  pagamento_preso: { rotulo: 'Venda parada após o cartão', prioridade: 2 },
   erro: { rotulo: 'Erro no caixa', prioridade: 3 },
   sem_papel: { rotulo: 'Impressora sem papel', prioridade: 1 },
+  // A tara do fim da venda foi feita com peso em cima (sacola): a próxima venda começa errada.
+  balanca: { rotulo: 'Balança ficou com peso', prioridade: 1 },
+  // Agente 1.23+: a tara do fim da venda falhou 2 vezes seguidas (balança ou cabo com problema).
+  balanca_falha: { rotulo: 'Balança não responde', prioridade: 1 },
+  // Já vendeu hoje sem tara da balança de conferência (aberto pelo servidor, ver tara-dia.js).
+  tara: { rotulo: 'Venda sem tara da balança', prioridade: 2 },
 };
 
 class Estado extends EventEmitter {
@@ -26,6 +37,8 @@ class Estado extends EventEmitter {
     super();
     /** @type {Map<string, object>} */
     this.caixas = new Map();
+    /** Alertas recebidos que ainda não apareceram (espera da balança). @type {Map<string, {tipo: string, desde: number}>} */
+    this.pendentes = new Map();
     this.carregar();
     setInterval(() => this.varrerOffline(), 2000).unref();
   }
@@ -47,23 +60,29 @@ class Estado extends EventEmitter {
     }
   }
 
-  // Grava no máximo 1 s depois da primeira mudança. (Antes o timer era reiniciado a cada
-  // mudança: com dezenas de agentes enviando a cada 5 s, ele nunca disparava e o arquivo
-  // ficava parado no tempo.)
-  salvar() {
-    if (this._timerSalvar) return;
+  // Grava no máximo 1 s depois de uma mudança de verdade (alerta, cadastro, conexão). O sinal
+  // de vida dos caixas (último contato, vendas do dia) espera até 30 s: com 100 caixas ele
+  // regravava o arquivo quase todo segundo, gigabytes por dia num disco que já falhou (12/12).
+  // (O timer não é reiniciado a cada mudança: com dezenas de agentes ele nunca dispararia.)
+  salvar(atraso = 1000) {
+    const quando = Date.now() + atraso;
+    if (this._timerSalvar) {
+      if (this._quandoSalvar <= quando) return;
+      clearTimeout(this._timerSalvar);
+    }
+    this._quandoSalvar = quando;
     this._timerSalvar = setTimeout(() => {
       this._timerSalvar = null;
       try {
         fs.mkdirSync(path.dirname(ARQUIVO), { recursive: true });
         // Grava num temporário e troca: um desligamento no meio não corrompe a lista.
         const tmp = ARQUIVO + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify([...this.caixas.values()], null, 2));
+        fs.writeFileSync(tmp, JSON.stringify([...this.caixas.values()]));
         fs.renameSync(tmp, ARQUIVO);
       } catch (e) {
         aviso(`Não foi possível gravar ${ARQUIVO}: ${e.message}`);
       }
-    }, 1000);
+    }, atraso);
   }
 
   lista() {
@@ -74,13 +93,53 @@ class Estado extends EventEmitter {
     return this.caixas.get(id);
   }
 
-  atualizar(id, mudancas) {
+  /**
+   * Tara do dia (ver tara-dia.js): marca a situação no caixa e registra no Registro de ações
+   * uma vez por dia e por situação ("pendente" ao ligar sem tara, "atrasada" ao vender sem tara).
+   */
+  avaliarTara(caixa) {
+    const agora = Date.now();
+    const tara = situacaoTaraDia(caixa, agora);
+    const hoje = diaDe(agora);
+    const novo = { ...caixa, tara };
+    if (tara && (caixa.taraAvisoDia !== hoje || caixa.taraAvisoFase !== tara)) {
+      const tipo = tara === 'atrasada' ? 'tara_atrasada' : 'tara_pendente';
+      const detalhe =
+        tara === 'atrasada'
+          ? 'Vendeu sem tarar a balança de conferência no dia'
+          : 'Caixa ligado sem tara da balança de conferência no dia';
+      eventos.registrar(tipo, { caixa: caixa.id, detalhe });
+      info(`Tara do dia no caixa ${caixa.id}: ${tara}`);
+      novo.taraAvisoDia = hoje;
+      novo.taraAvisoFase = tara;
+    }
+    // Fila de alertas: só "atrasada" (já vendeu sem tara). O aviso "pendente" fica no cartão:
+    // os selfs fechados também aparecem como livres, e a fila ficaria cheia sem ninguém no caixa.
+    // Alerta do caixa (cliente, peso...) tem prioridade; o da tara volta quando ele acabar.
+    // "Liberar" tira o alerta pelo resto do dia (o aviso no cartão continua até a tara).
+    if (tara === 'atrasada' && !novo.alerta && novo.taraLiberadaDia !== hoje) {
+      const def = TIPOS_ALERTA.tara;
+      novo.alerta = {
+        tipo: 'tara',
+        rotulo: def.rotulo,
+        prioridade: def.prioridade,
+        mensagem: 'Já vendeu hoje sem tarar a balança de conferência. Tare com a balança vazia (código de tara).',
+        desde: agora,
+        atendidoPor: null,
+      };
+    } else if (tara !== 'atrasada' && novo.alerta?.tipo === 'tara') {
+      novo.alerta = null;
+    }
+    return novo;
+  }
+
+  atualizar(id, mudancas, atrasoSalvar) {
     const atual = this.caixas.get(id);
     if (!atual) return;
-    const novo = { ...atual, ...mudancas };
+    const novo = this.avaliarTara({ ...atual, ...mudancas });
     this.caixas.set(id, novo);
     this.emit('mudou', novo);
-    this.salvar();
+    this.salvar(atrasoSalvar);
     return novo;
   }
 
@@ -112,22 +171,49 @@ class Estado extends EventEmitter {
   }
 
   heartbeat(id, dados = {}) {
-    const permitidos = ['status', 'operador', 'vendasHoje', 'totalHoje', 'fiscal', 'taraAuto'];
+    const permitidos = ['status', 'operador', 'vendasHoje', 'totalHoje', 'fonteVendas', 'fiscal'];
     const mudancas = { ultimoContato: Date.now(), online: true };
     for (const k of permitidos) if (k in dados) mudancas[k] = dados[k];
-    return this.atualizar(id, mudancas);
+    // Status e operador mudam pouco e importam ao reiniciar; o resto é só sinal de vida.
+    const atual = this.caixas.get(id);
+    const importante = !atual || atual.online !== true || ['status', 'operador', 'fiscal'].some((k) => k in mudancas && JSON.stringify(atual[k]) !== JSON.stringify(mudancas[k]));
+    return this.atualizar(id, mudancas, importante ? 1000 : 30000);
   }
 
   abrirAlerta(id, { tipo, mensagem }) {
     const caixa = this.caixas.get(id);
     if (!caixa) return;
     const def = TIPOS_ALERTA[tipo] || TIPOS_ALERTA.erro;
+    // Agente 1.25+: a tara do fim da venda ficou MAIS LEVE que o zero (cliente tirou muitas sacolas
+    // do suporte que fica em cima da balança): mesmo tipo e prioridade, rótulo certo.
+    const rotulo = tipo === 'balanca' && /mais leve/i.test(mensagem || '') ? 'Balança ficou mais leve' : def.rotulo;
+    // Alertas com espera: só aparecem se continuarem por um tempo (o agente reenvia a cada 5 s;
+    // se sumir antes, nunca aparece nem conta nos indicadores).
+    //   balança: segundosEsperaBalanca
+    //   senha do fiscal no PDV normal: segundosEsperaFiscalPdv
+    const espera =
+      tipo === 'balanca' ? config.segundosEsperaBalanca : tipo === 'fiscal' && caixa.tipo === 'pdv' ? config.segundosEsperaFiscalPdv : 0;
+    if (espera > 0 && caixa.alerta?.tipo !== tipo) {
+      const pend = this.pendentes.get(id);
+      if (pend?.tipo !== tipo) {
+        this.pendentes.set(id, { tipo, desde: Date.now() });
+        return;
+      }
+      if (Date.now() - pend.desde < espera * 1000) return;
+    }
+    this.pendentes.delete(id);
     // Se já existe alerta aberto, mantém o horário original (fila por antiguidade).
-    const desde = caixa.alerta?.desde ?? Date.now();
-    info(`Alerta ${tipo} no caixa ${id}: ${mensagem || def.rotulo}`);
-    if (caixa.alerta?.tipo !== tipo) eventos.registrar('alerta', { caixa: id, alerta: tipo, detalhe: def.rotulo });
+    const continua = caixa.alerta && caixa.alerta.tipo !== 'tara';
+    const desde = continua ? caixa.alerta.desde : Date.now();
+    // O motivo mudou no mesmo atendimento (ex.: senha do fiscal -> cancelamento de item): quem
+    // já está indo continua "a caminho". Antes voltava para o topo da fila como se ninguém
+    // tivesse ido, e outro fiscal era chamado. Só um motivo mais grave pede atenção de novo.
+    const manterAtendido = continua && caixa.alerta.atendidoPor && def.prioridade <= caixa.alerta.prioridade;
+    const atendido = manterAtendido ? { atendidoPor: caixa.alerta.atendidoPor, atendidoEm: caixa.alerta.atendidoEm } : { atendidoPor: null };
+    info(`Alerta ${tipo} no caixa ${id}: ${mensagem || rotulo}`);
+    if (caixa.alerta?.tipo !== tipo) eventos.registrar('alerta', { caixa: id, alerta: tipo, detalhe: rotulo });
     return this.atualizar(id, {
-      alerta: { tipo, rotulo: def.rotulo, prioridade: def.prioridade, mensagem: mensagem || '', desde, atendidoPor: null },
+      alerta: { tipo, rotulo, prioridade: def.prioridade, mensagem: mensagem || '', desde, ...atendido },
     });
   }
 
@@ -139,6 +225,7 @@ class Estado extends EventEmitter {
   }
 
   fecharAlerta(id, motivo) {
+    this.pendentes.delete(id);
     const caixa = this.caixas.get(id);
     if (!caixa?.alerta) return;
     const duracao = Math.round((Date.now() - caixa.alerta.desde) / 1000);
@@ -147,7 +234,8 @@ class Estado extends EventEmitter {
     if (motivo === 'resolvido no caixa') {
       eventos.registrar('alerta_fim', { caixa: id, alerta: caixa.alerta.tipo, segundos: duracao, detalhe: `${caixa.alerta.rotulo} · aberto por ${duracao}s` });
     }
-    return this.atualizar(id, { alerta: null });
+    const eraTara = caixa.alerta.tipo === 'tara';
+    return this.atualizar(id, { alerta: null, ...(eraTara && { taraLiberadaDia: diaDe(Date.now()) }) });
   }
 
   desconectou(id) {

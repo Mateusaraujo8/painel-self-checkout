@@ -17,14 +17,28 @@ export const TIPOS_EVENTO = {
   atender: 'Atendeu',
   liberar: 'Liberou o caixa',
   alerta_fim: 'Alerta resolvido no caixa',
+  tara_pendente: 'Caixa ligado sem tara da balança',
+  tara_atrasada: 'Venda sem tara da balança',
   historico: 'Histórico recuperado de um caixa',
   tela: 'Abriu a tela com controle',
   tela_fim: 'Fechou a tela',
   tela_falha: 'Tentou abrir a tela (sem conexão)',
+  tara_manual: 'Tara manual da balança (código de barras)',
   tara_auto: 'Tara automática da balança',
   tara_config: 'Mudou a tara automática',
+  leitura_balanca: 'Leu a balança de conferência',
+  zero_balanca: 'Zerou a balança de conferência',
+  zero_auto_config: 'Mudou o zero automático da balança',
+  atualizacao_agente: 'Atualização do agente pelo painel',
+  vozes: 'Vozes dos selfs',
+  instalar_agente: 'Instalou o agente pelo painel',
   cadastro: 'Mudou o cadastro',
   usuario: 'Mudou um usuário',
+  disposicao: 'Mudou a disposição dos caixas',
+  ver_como: 'Viu o painel como outro perfil',
+  duvida: 'Enviou dúvida ou sugestão',
+  duvida_resposta: 'Respondeu dúvida ou sugestão',
+  pergunta_frequente: 'Mudou as perguntas frequentes',
 };
 
 const doMes = (t) => {
@@ -39,6 +53,7 @@ const doMes = (t) => {
 export function registrar(tipo, dados = {}) {
   const ev = { t: Date.now(), tipo, ...dados };
   if (ev.caixa && ev.loja == null) ev.loja = Number(String(ev.caixa).split('-')[0]);
+  guardarNoIndice(ev);
   try {
     fs.mkdirSync(PASTA, { recursive: true });
     fs.appendFile(path.join(PASTA, `${doMes(ev.t)}.jsonl`), JSON.stringify(ev) + '\n', () => {});
@@ -56,11 +71,58 @@ export function registrarComHorario(lista) {
   for (const { t, tipo, ...dados } of lista) {
     const ev = { t, tipo, ...dados };
     if (ev.caixa && ev.loja == null) ev.loja = Number(String(ev.caixa).split('-')[0]);
+    guardarNoIndice(ev);
     const mes = doMes(t);
     porMes.set(mes, (porMes.get(mes) || '') + JSON.stringify(ev) + '\n');
   }
   fs.mkdirSync(PASTA, { recursive: true });
   for (const [mes, texto] of porMes) fs.appendFileSync(path.join(PASTA, `${mes}.jsonl`), texto);
+}
+
+// Horários dos alertas por caixa, em memória. O histórico que cada caixa manda (30 dias ao
+// iniciar o agente, 2 dias a cada 6 h e de novo quando falha) só precisa saber se o alerta já
+// está no registro; reler e interpretar os arquivos do mês inteiro a cada caixa travava o
+// servidor por minutos (12/12/2026). Montado uma vez, na primeira consulta.
+let indiceAlertas = null; // Map caixa -> number[]
+
+function guardarNoIndice(ev) {
+  if (!indiceAlertas || ev.tipo !== 'alerta' || !ev.caixa || !Number.isFinite(ev.t)) return;
+  let lista = indiceAlertas.get(ev.caixa);
+  if (!lista) indiceAlertas.set(ev.caixa, (lista = []));
+  lista.push(ev.t);
+}
+
+function montarIndiceAlertas() {
+  const mapa = new Map();
+  let arquivos = [];
+  try {
+    arquivos = fs.readdirSync(PASTA).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f));
+  } catch {}
+  for (const f of arquivos) {
+    let texto;
+    try {
+      texto = fs.readFileSync(path.join(PASTA, f), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const linha of texto.split('\n')) {
+      if (!linha.includes('"tipo":"alerta"')) continue;
+      try {
+        const ev = JSON.parse(linha);
+        if (ev.tipo !== 'alerta' || !ev.caixa || !Number.isFinite(ev.t)) continue;
+        let lista = mapa.get(ev.caixa);
+        if (!lista) mapa.set(ev.caixa, (lista = []));
+        lista.push(ev.t);
+      } catch {}
+    }
+  }
+  indiceAlertas = mapa;
+}
+
+/** Horários dos alertas (abertos) do caixa no intervalo [de, ate], sem ler os arquivos. */
+export function alertasDoCaixa(caixa, de, ate) {
+  if (!indiceAlertas) montarIndiceAlertas();
+  return (indiceAlertas.get(caixa) || []).filter((t) => t >= de && t <= ate);
 }
 
 function mesesEntre(de, ate) {

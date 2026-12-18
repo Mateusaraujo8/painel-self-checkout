@@ -10,6 +10,15 @@ const padrao = {
   tokenAgente: 'troque-este-token',
   // Sem heartbeat por este tempo, o caixa é marcado como offline.
   segundosOffline: 20,
+  // "Balança ficou com peso" só aparece no painel se continuar por este tempo: em compra
+  // grande o cliente ainda está ensacando em cima da balança depois da tara do fim.
+  segundosEsperaBalanca: 120,
+  // "Balança não esvaziou após o pagamento": o agente avisa com 30 s, mas em compra grande o
+  // cliente ainda está tirando as sacolas. O painel só mostra a partir deste tempo.
+  segundosEsperaRetirada: 90,
+  // "Pede senha do fiscal" no PDV normal só aparece se continuar por este tempo: quase sempre o
+  // fiscal já está ao lado e digita a senha (82% somiam em até 10 s e só piscavam na fila).
+  segundosEsperaFiscalPdv: 10,
   // Versão mínima do agente aceita (igual ao "versão mínima exigida" do Acrux).
   versaoMinimaAgente: '1.0.0',
   // Porta VNC padrão dos caixas, caso o agente não informe outra.

@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Configurações · Painel Self-Checkout</title>
+  <title>Configurações · Painel Checkout</title>
+  <script src="tema.js"></script>
   <link rel="stylesheet" href="estilo.css">
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="vendas.css">
 </head>
 <body class="adm">
   <div class="tela-login" id="telaLogin" hidden>
     <form id="formLogin">
-      <h1>Configurações do Painel Self-Checkout</h1>
+      <h1>Configurações do Painel Checkout</h1>
       <label>Usuário <input name="usuario" autocomplete="username" required></label>
       <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
       <p class="erro" id="erroLogin" role="alert"></p>
@@ -18,10 +20,24 @@
     </form>
   </div>
 
+  <div class="tela-login" id="telaSenha" hidden>
+    <form id="formSenha">
+      <h1>Crie a sua senha</h1>
+      <p class="apoio-login"><span id="senhaQuem"></span>Você entrou com a senha provisória do cadastro. Para continuar, crie uma senha só sua.</p>
+      <label id="senhaAtualCampo" hidden>Senha provisória <input name="atual" type="password" autocomplete="current-password"></label>
+      <label>Nova senha <input name="nova" type="password" autocomplete="new-password" minlength="8" maxlength="200" required aria-describedby="regraSenha"></label>
+      <label>Repita a nova senha <input name="repetir" type="password" autocomplete="new-password" required></label>
+      <p class="apoio-login" id="regraSenha">Pelo menos 8 caracteres, sem o seu login e sem sequências fáceis como 12345678.</p>
+      <p class="erro" id="erroSenha" role="alert"></p>
+      <button class="primario" type="submit">Salvar e entrar</button>
+      <button type="button" class="link-login" id="btnSairSenha">Sair</button>
+    </form>
+  </div>
+
   <div class="tela-login" id="telaRestrita" hidden>
     <div class="restrito">
       <h1>Acesso restrito</h1>
-      <p>As configurações são só para o nível TI / Administrador. Você entrou como <strong id="restritoQuem"></strong>, que é do nível Fiscal.</p>
+      <p>As configurações são só para o nível TI / Administrador. Você entrou como <strong id="restritoQuem"></strong>, que só usa o painel.</p>
       <div class="linha-botoes">
         <a class="botao" href="/" data-painel>Voltar ao painel</a>
         <button id="btnSairRestrito">Entrar com outro usuário</button>
@@ -36,36 +52,70 @@
       <symbol id="i-indicadores" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
       <symbol id="i-cadastro" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
       <symbol id="i-usuarios" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></symbol>
+      <symbol id="i-balanca" viewBox="0 0 24 24"><path d="M12 4v15M7 19h10M5 7h14M5 7l-2.5 6a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z"/></symbol>
+      <symbol id="i-vozes" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
       <symbol id="i-registro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
       <symbol id="i-painel" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></symbol>
-      <symbol id="i-sair" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+      <symbol id="i-loja" viewBox="0 0 24 24"><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5h16M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20"/></symbol>
+      <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+      <symbol id="i-duvidas" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M9.8 8.4a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.4v.2M12 14.2v.1"/></symbol>
+      <symbol id="i-novidades" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+      <symbol id="i-tema" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+      <symbol id="i-sair"viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
     </svg>
 
+    <!-- Alça na borda da lateral: fica fora do aside para não ser cortada pelo overflow dele. -->
+    <button type="button" id="btnRecolher" class="alca-recolher" aria-controls="menuLateral" aria-expanded="true" aria-label="Recolher menu" title="Recolher menu">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="seta" d="M14.5 6.5 9 12l5.5 5.5"/></svg>
+    </button>
     <aside class="adm-lateral" id="menuLateral">
       <div class="adm-cab-lateral">
+        <div class="adm-topo-lateral">
+          <a href="/" class="adm-voltar" data-painel aria-label="Voltar ao painel"><svg class="ico" aria-hidden="true"><use href="#i-voltar"/></svg><span>Voltar ao painel</span></a>
+        </div>
         <div class="adm-marca">
           <h1>Configurações</h1>
-          <span class="adm-produto">Painel Self-Checkout</span>
         </div>
-        <button type="button" id="btnRecolher" class="adm-recolher" aria-controls="menuLateral" aria-expanded="true" aria-label="Recolher menu" title="Recolher menu">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path class="seta" d="M15.5 9.5 13 12l2.5 2.5"/></svg>
-        </button>
+        <div class="adm-ambiente" id="ambiente">
+          <span class="adm-ponto" aria-hidden="true"></span>
+          <span class="adm-ambiente-txt"><b id="ambienteNome"></b><span class="adm-servidor" id="servidor"></span></span>
+        </div>
       </div>
       <nav class="adm-abas" aria-label="Seções">
-        <a href="#saude" data-aba="saude"><svg class="ico"><use href="#i-saude"/></svg><span>Saúde dos agentes</span></a>
-        <a href="#indicadores" data-aba="indicadores"><svg class="ico"><use href="#i-indicadores"/></svg><span>Indicadores</span></a>
-        <a href="#cadastro" data-aba="cadastro"><svg class="ico"><use href="#i-cadastro"/></svg><span>Lojas e caixas</span></a>
-        <a href="#usuarios" data-aba="usuarios"><svg class="ico"><use href="#i-usuarios"/></svg><span>Usuários</span></a>
-        <a href="#registro" data-aba="registro"><svg class="ico"><use href="#i-registro"/></svg><span>Registro</span></a>
+        <div class="adm-grupo" role="group" aria-labelledby="g-monitor">
+          <span class="adm-grupo-rotulo" id="g-monitor">Monitoramento</span>
+          <a href="#saude" data-aba="saude"><svg class="ico"><use href="#i-saude"/></svg><span>Saúde dos agentes</span></a>
+          <a href="#indicadores" data-aba="indicadores"><svg class="ico"><use href="#i-indicadores"/></svg><span>Indicadores</span></a>
+        </div>
+        <div class="adm-grupo" role="group" aria-labelledby="g-cadastro">
+          <span class="adm-grupo-rotulo" id="g-cadastro">Cadastro</span>
+          <a href="#cadastro" data-aba="cadastro"><svg class="ico"><use href="#i-cadastro"/></svg><span>Lojas e caixas</span></a>
+          <a href="#usuarios" data-aba="usuarios"><svg class="ico"><use href="#i-usuarios"/></svg><span>Usuários</span></a>
+        </div>
+        <div class="adm-grupo" role="group" aria-labelledby="g-ajustes">
+          <span class="adm-grupo-rotulo" id="g-ajustes">Ajustes</span>
+          <a href="#balanca" data-aba="balanca"><svg class="ico"><use href="#i-balanca"/></svg><span>Balança</span></a>
+          <a href="#vozes" data-aba="vozes"><svg class="ico"><use href="#i-vozes"/></svg><span>Vozes dos selfs</span></a>
+        </div>
+        <div class="adm-grupo" role="group" aria-labelledby="g-auditoria">
+          <span class="adm-grupo-rotulo" id="g-auditoria">Auditoria</span>
+          <a href="#registro" data-aba="registro"><svg class="ico"><use href="#i-registro"/></svg><span>Registro de ações</span></a>
+        </div>
+        <div class="adm-grupo" role="group" aria-labelledby="g-atendimento">
+          <span class="adm-grupo-rotulo" id="g-atendimento">Atendimento</span>
+          <a href="#duvidas" data-aba="duvidas"><svg class="ico"><use href="#i-duvidas"/></svg><span>Dúvidas e sugestões</span><b class="adm-contagem" id="contDuvidas" hidden></b></a>
+        </div>
       </nav>
       <div class="adm-rodape">
-        <a href="/" class="adm-voltar" data-painel aria-label="Voltar ao painel" title="Voltar ao painel"><svg class="ico" aria-hidden="true"><use href="#i-painel"/></svg><span>Voltar ao painel</span></a>
+        <button id="btnNovidades" class="adm-tema" hidden><svg class="ico" aria-hidden="true"><use href="#i-novidades"/></svg><span>Novidades</span></button>
+        <button id="btnTema" class="adm-tema"><svg class="ico" aria-hidden="true"><use href="#i-tema"/></svg><span data-tema-nome>Tema</span></button>
         <div class="adm-conta">
+          <span class="adm-avatar" id="avatar" aria-hidden="true"></span>
           <div class="adm-quem">
             <strong id="usuarioLogado"></strong>
-            <span class="adm-servidor" id="servidor" title="Servidor que você está alterando"></span>
+            <span class="adm-perfil">TI</span>
           </div>
-          <button id="btnSair" class="adm-sair" title="Sair" aria-label="Sair"><svg class="ico"><use href="#i-sair"/></svg></button>
+          <button id="btnSair" class="adm-sair" aria-label="Sair"><svg class="ico" aria-hidden="true"><use href="#i-sair"/></svg><span>Sair</span></button>
         </div>
       </div>
     </aside>
@@ -75,7 +125,10 @@
       <section id="aba-indicadores" class="aba" aria-labelledby="t-indicadores" hidden></section>
       <section id="aba-cadastro" class="aba" aria-labelledby="t-cadastro" hidden></section>
       <section id="aba-usuarios" class="aba" aria-labelledby="t-usuarios" hidden></section>
+      <section id="aba-balanca" class="aba" aria-labelledby="t-balanca" hidden></section>
+      <section id="aba-vozes" class="aba" aria-labelledby="t-vozes" hidden></section>
       <section id="aba-registro" class="aba" aria-labelledby="t-registro" hidden></section>
+      <section id="aba-duvidas" class="aba" aria-labelledby="t-duvidas" hidden></section>
     </main>
 
     <div class="pendente" id="pendente" role="region" aria-label="Alterações não salvas" hidden>
@@ -100,6 +153,10 @@
     <div class="dica-grafico" id="dicaGrafico" role="tooltip" hidden></div>
   </div>
 
+  <script src="vendas-painel.js"></script>
   <script src="admin.js" type="module"></script>
+  <script src="novidades.js"></script>
+  <script src="ver-como.js"></script>
+  <script src="reserva.js"></script>
 </body>
 </html>

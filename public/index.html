@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Painel Self-Checkout</title>
+  <title>Painel Checkout</title>
+  <script src="tema.js"></script>
   <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
   <div class="tela-login" id="telaLogin" hidden>
     <form id="formLogin">
-      <h1>Painel Self-Checkout</h1>
+      <h1>Painel Checkout</h1>
       <label>Usuário <input name="usuario" autocomplete="username" required></label>
       <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
       <p class="aviso-caps" id="avisoCaps" hidden>Caps Lock está ligado.</p>
@@ -18,53 +19,87 @@
     </form>
   </div>
 
+  <div class="tela-login" id="telaSenha" hidden>
+    <form id="formSenha">
+      <h1>Crie a sua senha</h1>
+      <p class="apoio-login"><span id="senhaQuem"></span>Você entrou com a senha provisória que a TI passou. Para continuar, crie uma senha só sua.</p>
+      <label id="senhaAtualCampo" hidden>Senha provisória <input name="atual" type="password" autocomplete="current-password"></label>
+      <label>Nova senha <input name="nova" type="password" autocomplete="new-password" minlength="8" maxlength="200" required aria-describedby="regraSenha"></label>
+      <label>Repita a nova senha <input name="repetir" type="password" autocomplete="new-password" required></label>
+      <p class="apoio-login" id="regraSenha">Pelo menos 8 caracteres, sem o seu login e sem sequências fáceis como 12345678.</p>
+      <p class="erro" id="erroSenha" role="alert"></p>
+      <button class="primario" type="submit">Salvar e entrar</button>
+      <button type="button" class="link-login" id="btnSairSenha">Sair</button>
+    </form>
+  </div>
+
   <div id="app" hidden>
     <a class="pular" id="pular" href="#principal">Pular para os caixas</a>
 
     <!-- Ícones de traço (cor do texto) da barra lateral -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-      <symbol id="i-som" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
-      <symbol id="i-mudo" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></symbol>
       <symbol id="i-config" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"/></symbol>
+      <symbol id="i-olho" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-olho-fechado" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></symbol>
+      <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+      <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></symbol>
+      <symbol id="i-ver-como" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.3 0 2.5.3 3.5.9M14 17.5s1.6-3 4-3 4 3 4 3-1.6 3-4 3-4-3-4-3z"/><circle cx="18" cy="17.5" r="1"/></symbol>
+      <symbol id="i-duvidas" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M9.8 8.4a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.4v.2M12 14.2v.1"/></symbol>
+      <symbol id="i-novidades" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+      <symbol id="i-tema" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
       <symbol id="i-sair" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
     </svg>
 
-    <!-- Barra lateral: contadores, filtros e ações. O topo fica só com a fila de alertas. -->
+    <!-- Barra lateral: contadores, fila de alertas, filtros e ações. O topo fica só com a faixa
+         de queda de conexão (quando houver): a altura toda vai para as telas. -->
+    <!-- Alça na borda da lateral: fica fora do aside para não ser cortada pelo overflow dele. -->
+    <button type="button" id="btnMenu" class="alca-recolher" aria-controls="lateral" aria-expanded="true" aria-label="Recolher menu" title="Recolher menu">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="seta" d="M14.5 6.5 9 12l5.5 5.5"/></svg>
+    </button>
     <aside class="lateral" id="lateral" aria-label="Painel">
       <div class="lat-cab">
-        <h1 class="lat-marca">Painel Self-Checkout</h1>
-        <button type="button" id="btnMenu" class="lat-recolher" aria-controls="lateral" aria-expanded="true" aria-label="Recolher menu" title="Recolher menu">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path class="seta" d="M15.5 9.5 13 12l2.5 2.5"/></svg>
-        </button>
+        <div class="lat-marca">
+          <h1>Painel Checkout</h1>
+          <span class="conexao" id="conexao" title="Conexão com o servidor"><span class="rot" id="conexaoTexto">Ao vivo</span></span>
+        </div>
       </div>
       <div class="contadores">
-        <span class="c-alerta" id="cAlerta" title="Caixas em alerta"><b id="nAlerta">0</b><span class="rot">em alerta</span></span>
-        <span class="c-on" title="Caixas operando"><b id="nOperando">0</b><span class="rot">operando</span></span>
-        <span class="c-off" title="Caixas sem conexão"><b id="nOffline">0</b><span class="rot">sem conexão</span></span>
+        <span class="c-alerta" id="cAlerta" title="Caixas em alerta"><span class="rot">em alerta</span><b id="nAlerta">0</b></span>
+        <span class="c-on" title="Caixas operando"><span class="rot">operando</span><b id="nOperando">0</b></span>
+        <span class="c-off" title="Caixas sem conexão"><span class="rot">sem conexão</span><b id="nOffline">0</b></span>
+      </div>
+      <div class="lat-grupo lat-alertas">
+        <span class="lat-rotulo">Alertas</span>
+        <section class="fila" id="fila" aria-label="Fila de alertas, do mais urgente para o menos urgente"></section>
       </div>
       <div class="lat-grupo lat-filtros">
         <div class="filtros" id="filtros" role="group" aria-label="Filtrar caixas"></div>
       </div>
       <div class="lat-grupo lat-tamanhos">
         <span class="lat-rotulo">Telas</span>
-        <div class="tamanhos" id="tamanhos" role="group" aria-label="Tamanho das telas">
-          <button data-tamanho="auto" aria-pressed="true" title="Auto: as telas ficam do maior tamanho em que todos os caixas cabem no monitor, sem rolar">Auto</button>
+        <div class="tamanhos segmentos" id="tamanhos" role="group" aria-label="Tamanho das telas">
+          <button data-tamanho="auto" aria-pressed="true" title="Auto: as telas ficam do maior tamanho em que todos os caixas cabem no monitor, sem rolar (se nem pequenas couberem, ficam pequenas e a tela rola)">Auto</button>
           <button data-tamanho="p" aria-pressed="false" aria-label="Telas pequenas" title="Pequenas: tamanho fixo; pode precisar rolar">P</button>
           <button data-tamanho="m" aria-pressed="false" aria-label="Telas médias" title="Médias: tamanho fixo; pode precisar rolar">M</button>
           <button data-tamanho="g" aria-pressed="false" aria-label="Telas grandes" title="Grandes: tamanho fixo; pode precisar rolar">G</button>
         </div>
       </div>
       <div class="lat-rodape">
-        <p class="lat-atalhos" aria-label="Atalhos de teclado">
-          <span><kbd>nº</kbd> abre o PDV</span>
-          <span><kbd>F10</kbd> fecha a tela</span>
-        </p>
-        <span class="conexao" id="conexao" title="Conexão com o servidor"><span class="rot" id="conexaoTexto">Ao vivo</span></span>
-        <button id="btnSom" class="lat-acao"><svg class="ico" aria-hidden="true"><use href="#i-mudo"/></svg><span class="rot">Som desligado</span></button>
+        <button id="btnVendas" class="lat-acao" title="Mostrar o valor das vendas de hoje nos caixas"><svg class="ico" aria-hidden="true"><use href="#i-olho"/></svg><span class="rot">Ver vendas</span></button>
+        <button id="btnDuvidas" class="lat-acao" hidden><svg class="ico" aria-hidden="true"><use href="#i-duvidas"/></svg><span class="rot">Dúvidas e sugestões</span></button>
+        <button id="btnNovidades" class="lat-acao" hidden><svg class="ico" aria-hidden="true"><use href="#i-novidades"/></svg><span class="rot">Novidades</span></button>
+        <button id="btnTema" class="lat-acao"><svg class="ico" aria-hidden="true"><use href="#i-tema"/></svg><span class="rot" data-tema-nome>Tema</span></button>
+        <a class="lat-acao" id="linkVendas" href="/vendas" hidden title="Caixas que mais e menos venderam"><svg class="ico" aria-hidden="true"><use href="#i-grafico"/></svg><span class="rot">Vendas da loja</span></a>
+        <button id="btnSenhas" class="lat-acao" hidden title="Trocar a sua senha e a dos fiscais da loja"><svg class="ico" aria-hidden="true"><use href="#i-chave"/></svg><span class="rot">Senhas</span></button>
+        <button id="btnVerComo" class="lat-acao" hidden title="Ver o painel como um fiscal ou gerente (só para olhar)"><svg class="ico" aria-hidden="true"><use href="#i-ver-como"/></svg><span class="rot">Ver como</span></button>
         <a class="lat-acao" id="linkConfig" href="/admin" hidden title="Configurações"><svg class="ico" aria-hidden="true"><use href="#i-config"/></svg><span class="rot">Configurações</span></a>
         <div class="lat-conta">
-          <span class="usuario" id="usuario"></span>
-          <button id="btnSair" class="lat-sair" title="Sair" aria-label="Sair"><svg class="ico" aria-hidden="true"><use href="#i-sair"/></svg></button>
+          <span class="lat-avatar" id="avatar" aria-hidden="true"></span>
+          <div class="usuario">
+            <strong id="usuario"></strong>
+            <span class="lat-perfil" id="perfil"></span>
+          </div>
+          <button id="btnSair" class="lat-sair" title="Sair" aria-label="Sair"><svg class="ico" aria-hidden="true"><use href="#i-sair"/></svg><span class="rot">Sair</span></button>
         </div>
       </div>
     </aside>
@@ -76,8 +111,7 @@
           <span>Os caixas abaixo podem estar desatualizados. Tentando reconectar…</span>
         </div>
 
-        <section class="fila" id="fila" aria-label="Fila de alertas, do mais urgente para o menos urgente"></section>
-        <!-- Alertas que não couberam na linha da fila: abre por cima das telas, sem mudar a altura do topo -->
+        <!-- Sem uso desde que a fila foi para a lateral (lá ela rola); fica para o código antigo. -->
         <div class="fila-mais" id="filaMais" role="region" aria-label="Demais alertas" hidden></div>
       </div>
 
@@ -95,21 +129,63 @@
           <strong id="zoomTitulo"></strong>
           <span class="zoom-estado" id="zoomEstado" role="status"></span>
           <button id="zoomTentar" hidden>Tentar de novo</button>
+          <span class="zoom-balanca" id="zoomBalancaRes" role="status" hidden></span>
+          <button id="zoomZerar" class="secundario" hidden title="Zera a balança de conferência (comando do dispositivo). Só com o prato vazio: pede confirmação">Zerar balança</button>
+          <button id="zoomBalanca" class="secundario" hidden title="Peso da balança de conferência agora (só com o self livre)">Ler balança</button>
+          <button id="zoomAltF4" class="secundario" aria-disabled="true" title="Enviar Alt+F4 para o caixa: fecha a janela da frente do caixa, não o navegador (pede confirmação)">Alt+F4</button>
           <button id="zoomCad" class="secundario" aria-disabled="true" title="Enviar Ctrl+Alt+Del para o caixa (pede confirmação)">Ctrl+Alt+Del</button>
-          <button id="zoomFechar" class="fechar" aria-keyshortcuts="F10" title="Fechar (F10 fecha mesmo com o teclado controlando o caixa)">Fechar <kbd>F10</kbd></button>
+          <button id="zoomFechar" class="fechar" title="Fechar">Fechar</button>
         </div>
         <!-- Alerta do caixa ampliado: linha própria abaixo da barra (não cobre os botões do self) -->
         <div class="zoom-alerta" id="zoomAlerta" hidden></div>
         <div class="zoom-tela">
           <canvas class="zoom-previa" id="zoomPrevia" aria-hidden="true"></canvas>
           <div class="zoom-vnc" id="zoomVnc"></div>
+          <canvas class="zoom-nitida" id="zoomNitida" aria-hidden="true" hidden></canvas>
           <div class="zoom-msg" id="zoomMsg" hidden></div>
+        </div>
+        <!-- Self em pé: lupa ao lado da tela, em tamanho real, no ponto onde está o mouse -->
+        <div class="zoom-lupa" id="zoomLupa" hidden aria-hidden="true">
+          <canvas id="zoomLupaCanvas"></canvas>
+          <span class="zoom-lupa-dica" id="zoomLupaDica">Passe o mouse sobre a tela do caixa para ver aqui em tamanho real</span>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Gerente: a própria senha e a dos fiscais da loja -->
+  <dialog class="dlg-senhas" id="dlgSenhas" aria-labelledby="dlgSenhasTitulo">
+    <div class="dlg-cab">
+      <h2 id="dlgSenhasTitulo">Senhas</h2>
+      <button type="button" class="fechar" id="dlgSenhasFechar">Fechar</button>
+    </div>
+    <div id="dlgSenhasCorpo"></div>
+  </dialog>
+
+  <!-- Disposição dos caixas de uma loja: fileiras na ordem em que ficam na loja -->
+  <dialog class="dlg-senhas dlg-disposicao" id="dlgDisposicao" aria-labelledby="dlgDisposicaoTitulo">
+    <form id="formDisposicao" method="dialog">
+      <div class="dlg-cab">
+        <h2 id="dlgDisposicaoTitulo">Organizar caixas</h2>
+        <button type="button" class="fechar" id="dlgDisposicaoFechar">Fechar</button>
+      </div>
+      <p class="apoio">Escreva uma fileira por linha, na ordem em que os caixas ficam na loja. Os caixas que não estiverem aqui aparecem depois, na ordem normal. Vale para todos os painéis desta loja.</p>
+      <div class="disp-exemplo" aria-hidden="true"><span>Exemplo</span><code>8 10 12</code><code>9 11 13</code></div>
+      <label>Fileiras <textarea name="texto" id="dispTexto" rows="6" spellcheck="false" autocomplete="off" placeholder="8 10 12&#10;9 11 13" aria-describedby="dispCaixas"></textarea></label>
+      <p class="apoio" id="dispCaixas"></p>
+      <p class="erro" id="dispErro" role="alert"></p>
+      <div class="disp-acoes">
+        <button type="button" id="dispNormal">Voltar à ordem normal</button>
+        <button type="submit" class="primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="vendor/novnc.js"></script>
   <script src="painel.js" type="module"></script>
+  <script src="novidades.js"></script>
+  <script src="ver-como.js"></script>
+  <script src="reserva.js"></script>
+  <script src="duvidas.js"></script>
 </body>
 </html>

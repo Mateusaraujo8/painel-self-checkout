@@ -1,0 +1,244 @@
+/* Vendas da loja (dashboard do Gerente). Usa os tokens de estilo.css, então vale nos 4 temas.
+   O verde-água (--destaque) é a cor do ranking: aqui não há estado de caixa, só comparação. */
+body.vd { min-height: 100vh; }
+.vd .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.vd-topo {
+  display: flex; align-items: center; gap: var(--e-4);
+  padding: var(--e-4) var(--e-6); border-bottom: 1px solid var(--borda); background: var(--superficie);
+  position: sticky; top: 0; z-index: 5;
+}
+.vd-voltar {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--e-3);
+  color: var(--texto-2); text-decoration: none; border: 1px solid var(--borda-forte); border-radius: var(--raio);
+}
+.vd-voltar:hover { color: var(--texto); background: var(--superficie-2); }
+.vd-titulo { flex: 1; min-width: 0; }
+.vd-titulo h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+.vd-titulo p { margin: 2px 0 0; color: var(--texto-2); font-size: var(--t-apoio); }
+.vd-tema { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--texto-2); }
+
+.vd-corpo { max-width: 1400px; margin: 0 auto; padding: var(--e-6); display: grid; gap: var(--e-6); }
+
+.vd-controles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3); }
+.vd-seg { display: flex; }
+.vd-seg button { min-height: 40px; text-align: center; white-space: nowrap; }
+.vd-seg[hidden] { display: none; }
+.vd-atualizado { margin: 0 0 0 auto; color: var(--texto-3); font-size: var(--t-apoio); }
+.vd-erro { margin: 0; padding: var(--e-3) var(--e-4); border: 1px solid var(--critico); border-radius: var(--raio); background: var(--critico-fundo); }
+
+/* ---------------------------------------------------------------- números do topo */
+.vd-kpis { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: var(--e-4); }
+.vd-kpi {
+  display: grid; gap: 4px; align-content: start; padding: var(--e-5);
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px;
+}
+.vd-kpi .rot { color: var(--texto-2); font-size: var(--t-apoio); font-weight: 600; }
+.vd-kpi b { font-size: 34px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+.vd-kpi .sub { color: var(--texto-3); font-size: 13px; }
+.vd-kpi-principal {
+  border-color: color-mix(in srgb, var(--destaque) 45%, var(--borda));
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--destaque) 16%, transparent), transparent 60%),
+    var(--superficie);
+}
+.vd-kpi-principal b { font-size: 42px; }
+
+/* ---------------------------------------------------------------- blocos */
+.vd-duas { display: grid; grid-template-columns: 1.25fr 1fr; gap: var(--e-4); align-items: start; }
+.vd-bloco { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: var(--e-5); }
+.vd-bloco h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--e-4); font-size: var(--t-titulo); }
+.vd-mais h2 .ico { color: var(--destaque); }
+.vd-menos h2 .ico { color: var(--texto-3); }
+.vd-media { margin-left: auto; color: var(--texto-3); font-size: var(--t-apoio); font-weight: 500; }
+
+/* Pódio: os 3 primeiros em cartões, o 1º maior e no meio. */
+.vd-podio { list-style: none; margin: 0 0 var(--e-4); padding: 0; display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: var(--e-3); align-items: end; }
+.vd-podio li {
+  position: relative; display: grid; justify-items: center; gap: 2px; text-align: center;
+  padding: var(--e-4) var(--e-2) var(--e-3); border-radius: 12px;
+  background: var(--superficie-2); border: 1px solid var(--borda);
+}
+.vd-podio li:nth-child(1) { order: 2; padding-top: var(--e-6); border-color: color-mix(in srgb, var(--destaque) 60%, var(--borda)); background: color-mix(in srgb, var(--destaque) 12%, var(--superficie-2)); }
+.vd-podio li:nth-child(2) { order: 1; }
+.vd-podio li:nth-child(3) { order: 3; }
+.vd-podio .pos {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  font-weight: 800; font-size: 16px; color: var(--texto); background: var(--cinza-ativo);
+}
+.vd-podio li:nth-child(1) .pos { width: 42px; height: 42px; font-size: 20px; background: var(--destaque); color: var(--fundo); }
+.vd-podio .pdv { margin-top: 6px; font-size: 24px; font-weight: 750; letter-spacing: -.01em; }
+.vd-podio li:nth-child(1) .pdv { font-size: 30px; }
+.vd-podio .val { font-size: var(--t-alerta); font-weight: 700; }
+.vd-podio .det { color: var(--texto-2); font-size: 13px; }
+.vd-podio .tag { color: var(--texto-3); font-size: 12px; }
+/* Nome da operadora no pódio: menor que o "PDV 004" e com no máximo 2 linhas. */
+.vd-podio .vd-op-nome { font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vd-podio li:nth-child(1) .vd-op-nome { font-size: 21px; }
+.vd-ops h2 .ico { color: var(--destaque); }
+.vd-ops-duas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-6); }
+.vd-ops-col h3 { margin: 0 0 var(--e-3); padding-bottom: var(--e-2); border-bottom: 1px solid var(--borda); color: var(--texto-2); font-size: var(--t-apoio); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
+.vd-ops .vd-linha { grid-template-columns: 34px minmax(140px, 2fr) minmax(48px, 1fr) minmax(96px, auto); }
+.vd-tipos .vd-linha { grid-template-columns: 34px 80px 1fr minmax(96px, auto); }
+/* Os 3 primeiros de cada ranking: posição em destaque, como um pódio em lista. */
+.vd-ops .vd-top .pos, .vd-tipos .vd-top .pos, .vd-turnos .vd-top .pos {
+  display: grid; place-items: center; width: 28px; height: 28px; justify-self: end; border-radius: 50%;
+  background: var(--cinza-ativo); color: var(--texto); font-size: 13px;
+}
+.vd-ops .vd-top1 .pos, .vd-tipos .vd-top1 .pos, .vd-turnos .vd-top1 .pos { background: var(--destaque); color: var(--fundo); }
+.vd-ops .vd-top1, .vd-tipos .vd-top1, .vd-turnos .vd-top1 { background: color-mix(in srgb, var(--destaque) 9%, transparent); }
+@media (max-width: 1100px) { .vd-ops-duas { grid-template-columns: 1fr; } }
+
+/* Listas de ranking: posição, caixa, barra e valor. */
+.vd-lista, .vd-ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vd-linha {
+  display: grid; grid-template-columns: 34px minmax(110px, 190px) 1fr minmax(96px, auto); align-items: center; gap: var(--e-3);
+  min-height: 44px; padding: 4px var(--e-2); border-radius: 8px;
+}
+.vd-linha:hover { background: var(--superficie-2); }
+.vd-linha .pos { color: var(--texto-3); font-weight: 700; text-align: right; }
+.vd-linha .nome { display: grid; line-height: 1.2; min-width: 0; }
+.vd-linha .nome strong { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-linha .nome span { color: var(--texto-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-linha .valor { text-align: right; display: grid; line-height: 1.2; }
+.vd-linha .valor strong { font-size: 16px; white-space: nowrap; }
+.vd-linha .valor span { color: var(--texto-3); font-size: 12px; white-space: nowrap; }
+
+.vd-barra { position: relative; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--texto) 7%, transparent); overflow: hidden; }
+.vd-barra i {
+  position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 6px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--destaque) 70%, var(--superficie)), var(--destaque));
+  transition: width .5s cubic-bezier(.2, .7, .2, 1);
+}
+.vd-menos .vd-barra i, .vd-ranking .abaixo .vd-barra i { background: color-mix(in srgb, var(--texto-3) 70%, var(--superficie)); }
+/* Linha da média no ranking completo. */
+.vd-ranking .vd-barra::after {
+  content: ''; position: absolute; top: -3px; bottom: -3px; left: var(--m, -10px); width: 2px;
+  background: var(--texto-2); opacity: .55;
+}
+.vd-ranking .zero .nome strong, .vd-ranking .zero .valor strong { color: var(--texto-3); }
+
+.vd-sem { margin: var(--e-4) 0 0; padding-top: var(--e-3); border-top: 1px dashed var(--borda-forte); color: var(--texto-2); font-size: var(--t-apoio); }
+.vd-vazio { color: var(--texto-3); padding: var(--e-4) 0; text-align: center; }
+
+/* ---------------------------------------------------------------- vendas por dia */
+.vd-dias { display: flex; align-items: flex-end; gap: 4px; height: 180px; padding-top: 22px; }
+.vd-dia { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; position: relative; }
+.vd-dia i {
+  display: block; width: 100%; max-width: 44px; height: calc(var(--f, 0) * (100% - 20px)); min-height: 2px; border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, var(--destaque), color-mix(in srgb, var(--destaque) 55%, var(--superficie)));
+  transition: height .5s cubic-bezier(.2, .7, .2, 1);
+}
+.vd-dia span { color: var(--texto-3); font-size: 11px; white-space: nowrap; }
+.vd-dia b { position: absolute; bottom: calc(var(--f, 0) * (100% - 20px) + 24px); font-size: 11px; color: var(--texto-2); font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+.vd-dia:hover b, .vd-dia.fim b { opacity: 1; }
+.vd-dia:hover i { filter: brightness(1.15); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-barra i, .vd-dia i { transition: none; }
+}
+
+@media (max-width: 1100px) {
+  .vd-kpis { grid-template-columns: 1fr 1fr; }
+  .vd-duas { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .vd-topo { padding: var(--e-3) var(--e-4); flex-wrap: wrap; }
+  .vd-tema .rot { display: none; }
+  .vd-corpo { padding: var(--e-4); gap: var(--e-4); }
+  .vd-kpis { grid-template-columns: 1fr; }
+  .vd-kpi b, .vd-kpi-principal b { font-size: 30px; }
+  .vd-seg { overflow-x: auto; max-width: 100%; }
+  .vd-atualizado { margin-left: 0; }
+  .vd-linha { grid-template-columns: 26px minmax(80px, auto) 1fr; }
+  .vd-linha .valor { grid-column: 2 / -1; text-align: left; display: flex; gap: 8px; }
+}
+
+/* ---------------------------------------------------------------- PDV normal × self */
+.vd-comparar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-3); margin-bottom: var(--e-5); }
+.vd-tipo { display: grid; gap: 2px; padding: var(--e-4); border-radius: 10px; background: var(--superficie-2); border: 1px solid var(--borda); }
+.vd-tipo .rot { color: var(--texto-2); font-size: var(--t-apoio); font-weight: 650; }
+.vd-tipo b { font-size: 28px; font-weight: 750; letter-spacing: -.02em; }
+.vd-tipo .sub { color: var(--texto-3); font-size: 13px; }
+/* Quadradinho na cor da fatia de cada tipo na barra de proporção (legenda). */
+.vd-tipo .rot::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.vd-tipo.pdv .rot::before { background: var(--destaque); }
+.vd-tipo.self .rot::before { background: color-mix(in srgb, var(--destaque) 40%, var(--texto-3)); }
+/* Barra única com a fatia de cada tipo (mesmas cores das bordas acima). */
+.vd-proporcao { grid-column: 1 / -1; display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--texto) 7%, transparent); }
+.vd-proporcao i { display: block; width: var(--p); }
+.vd-proporcao .pdv { background: var(--destaque); }
+.vd-proporcao .self { background: color-mix(in srgb, var(--destaque) 40%, var(--texto-3)); }
+
+/* ---------------------------------------------------------------- turnos */
+.vd-turnos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vd-turno {
+  display: grid; grid-template-columns: 34px minmax(200px, 2.2fr) minmax(80px, 1fr) minmax(150px, auto); align-items: center; gap: var(--e-3);
+  min-height: 52px; padding: 6px var(--e-2); border-radius: 8px;
+}
+.vd-turno:hover { background: var(--superficie-2); }
+.vd-turno .pos { color: var(--texto-3); font-weight: 700; text-align: right; }
+.vd-turno .nome { display: grid; line-height: 1.25; min-width: 0; }
+.vd-turno .nome strong { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-turno .nome span { color: var(--texto-2); font-size: 13px; }
+.vd-turno-meio { display: grid; gap: 4px; }
+.vd-turno-meio .dur { color: var(--texto-3); font-size: 12px; }
+.vd-turno .valor { text-align: right; display: grid; line-height: 1.2; }
+.vd-turno .valor strong { font-size: 16px; white-space: nowrap; }
+.vd-turno .valor span { color: var(--texto-3); font-size: 12px; white-space: nowrap; }
+.vd-agora { font-style: normal; font-weight: 650; color: var(--destaque); margin-left: 4px; }
+.vd-mais-turnos { margin-top: var(--e-3); min-height: 40px; }
+@media (max-width: 760px) {
+  .vd-comparar { grid-template-columns: 1fr; }
+  .vd-turno { grid-template-columns: 26px 1fr; }
+  .vd-turno-meio, .vd-turno .valor { grid-column: 2; text-align: left; }
+}
+
+/* ---------------------------------------------------------------- painel (página e /admin) */
+.vd-painel { display: grid; gap: var(--e-6); min-width: 0; }
+.vd-painel .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.vd-painel-barra { display: flex; justify-content: flex-end; }
+/* Várias lojas: "Loja 001 · PDV 004" no pódio fica menor para caber. */
+.vd-podio.varias-lojas .pdv { font-size: 18px; }
+.vd-podio.varias-lojas li:nth-child(1) .pdv { font-size: 21px; }
+.vd-tipos.varias-lojas .vd-linha { grid-template-columns: 34px 160px 1fr minmax(96px, auto); }
+
+/* Dentro dos Indicadores do /admin. */
+.ind-vendas { margin: 0 0 var(--e-8); display: grid; gap: var(--e-4); }
+.ind-vendas-cab h3 { margin: 0; font-size: var(--t-titulo); }
+.ind-vendas-cab .apoio { margin: 4px 0 0; }
+
+/* ---------------------------------------------------------------- contingência (/admin) */
+/* Mesmo desenho do painel de vendas, com as cores de antes: barra cinza e vermelha acima do limite. */
+.cont-cartao .cont-kpis { margin: 0 0 var(--e-5); }
+.cont-cartao .vd-kpi b { font-size: 28px; }
+.cont-kpi-alerta { border-color: color-mix(in srgb, var(--critico) 55%, var(--borda)); background: color-mix(in srgb, var(--critico) 7%, var(--superficie)); }
+.cont-kpi-alerta b { color: var(--critico); }
+.cont-colunas .vd-linha { grid-template-columns: 34px minmax(150px, 1.6fr) minmax(60px, 1fr) minmax(86px, auto); }
+.cont-linha .vd-barra i.neutra { background: var(--texto-3); }
+.cont-linha .vd-barra i.critica { background: var(--critico); }
+.cont-linha.alta { background: color-mix(in srgb, var(--critico) 6%, transparent); }
+.cont-linha.alta .pos { color: var(--critico); }
+.cont-linha .valor .sit { font-size: 12px; }
+@media (max-width: 1100px) { .cont-cartao .vd-kpis { grid-template-columns: 1fr 1fr; } }
+
+/* ---------------------------------------------------------------- filtros dos Indicadores (/admin) */
+/* Mesmo padrão das outras barras de filtro: sem caixa em volta, rótulo como o "Loja",
+   chips com o mesmo desenho dos botões de filtro (ligado = cinza preenchido). */
+.ind-filtros2 { display: grid; gap: var(--e-3); margin: 0 0 var(--e-5); }
+.ind-rot { color: var(--texto-2); font-size: var(--t-apoio); margin-right: var(--e-1); align-self: center; }
+.ind-mostrar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ind-chip {
+  min-height: 34px; padding: 0 12px; border-radius: var(--raio, 6px); font-size: var(--t-apoio); font-weight: 500;
+  color: var(--texto-3); background: transparent; border: 1px dashed var(--borda-forte);
+}
+.ind-chip[aria-pressed='true'] { color: var(--texto); background: var(--cinza-ativo); border: 1px solid var(--borda-hover); font-weight: 600; }
+.ind-chip:hover { color: var(--texto); }
+.ind-filtros2-linha { display: flex; flex-wrap: wrap; gap: var(--e-3) var(--e-5); align-items: center; }
+#indLimite { display: flex; align-items: center; }
+#indLimite button { min-height: 36px; text-align: center; }
+.ind-busca input { min-width: 260px; min-height: 36px; }
+[data-escondida] { display: none !important; }
+.ind-separador { margin: var(--e-6) 0 var(--e-3); font-size: var(--t-titulo); }
+.vd-resto { font-size: 13px; padding: var(--e-2) 0; text-align: left; padding-left: 46px; }
+@media (max-width: 640px) { .ind-busca input { min-width: 0; width: 100%; } .ind-busca { width: 100%; } }

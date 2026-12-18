@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vendas da loja · Painel Checkout</title>
+  <script src="tema.js"></script>
+  <link rel="stylesheet" href="estilo.css">
+  <link rel="stylesheet" href="vendas.css">
+</head>
+<body class="vd">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+    <symbol id="i-duvidas" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M9.8 8.4a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.4v.2M12 14.2v.1"/></symbol>
+    <symbol id="i-novidades" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+    <symbol id="i-tema" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></symbol>
+    <symbol id="i-sobe" viewBox="0 0 24 24"><path d="M4 17l6-6 4 4 6-7"/><path d="M15 8h5v5"/></symbol>
+    <symbol id="i-pessoa" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-desce" viewBox="0 0 24 24"><path d="M4 7l6 6 4-4 6 7"/><path d="M15 16h5v-5"/></symbol>
+  </svg>
+
+  <header class="vd-topo">
+    <a class="vd-voltar" href="/"><svg class="ico" aria-hidden="true"><use href="#i-voltar"/></svg>Voltar ao painel</a>
+    <div class="vd-titulo">
+      <h1>Vendas da loja</h1>
+      <p id="nomeLoja"></p>
+    </div>
+    <button id="btnDuvidas" class="vd-tema" hidden><svg class="ico" aria-hidden="true"><use href="#i-duvidas"/></svg><span class="rot">Dúvidas</span></button>
+    <button id="btnNovidades" class="vd-tema" hidden><svg class="ico" aria-hidden="true"><use href="#i-novidades"/></svg><span class="rot">Novidades</span></button>
+    <button id="btnTema" class="vd-tema"><svg class="ico" aria-hidden="true"><use href="#i-tema"/></svg><span class="rot" data-tema-nome>Tema</span></button>
+  </header>
+
+  <main class="vd-corpo" id="corpo">
+    <div class="vd-controles">
+      <div class="segmentos vd-seg" id="periodos" role="group" aria-label="Período">
+        <button data-periodo="hoje" aria-pressed="true">Hoje</button>
+        <button data-periodo="ontem" aria-pressed="false">Ontem</button>
+        <button data-periodo="7d" aria-pressed="false">7 dias</button>
+        <button data-periodo="30d" aria-pressed="false">30 dias</button>
+        <button data-periodo="mes" aria-pressed="false">Este mês</button>
+      </div>
+      <div class="segmentos vd-seg" id="tipos" role="group" aria-label="Caixas" hidden>
+        <button data-tipo="todos" aria-pressed="true">Todos</button>
+        <button data-tipo="self" aria-pressed="false">Self-checkout</button>
+        <button data-tipo="pdv" aria-pressed="false">PDV normal</button>
+      </div>
+      <p class="vd-atualizado" id="atualizado" aria-live="polite"></p>
+    </div>
+
+    <p class="vd-erro" id="erro" role="alert" hidden></p>
+
+    <div id="painelVendas"></div>
+  </main>
+
+  <script src="vendas-painel.js"></script>
+  <script src="vendas.js"></script>
+  <script src="novidades.js"></script>
+  <script src="ver-como.js"></script>
+  <script src="reserva.js"></script>
+  <script src="duvidas.js"></script>
+</body>
+</html>

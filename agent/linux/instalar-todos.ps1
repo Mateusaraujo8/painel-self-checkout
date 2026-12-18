@@ -78,6 +78,12 @@ $linhas = @(
   (Embutir 'instalar.sh'),
   (Embutir 'painel-self-agente.service')
 )
+# "Instalar agente" pelo painel: o caixa passa a aceitar a chave do instalador (restrita aos IPs
+# dos painéis e a pacotes assinados). Só quando a chave já foi criada (deploy\chave-instalador.mjs).
+if ((Test-Path (Join-Path $pasta 'chave-instalador.pub')) -and (Test-Path (Join-Path $pasta 'receber-instalacao.pl'))) {
+  $linhas += (Embutir 'receber-instalacao.pl')
+  $linhas += (Embutir 'chave-instalador.pub')
+}
 if ($AutorizarChave) {
   # ed25519 para os caixas novos e RSA para os antigos (o SSH do Slackware 14 não aceita ed25519).
   foreach ($arq in @("$chave.pub", "$chaveRsa.pub")) {
@@ -104,8 +110,9 @@ foreach ($c in $caixas) {
   Write-Host ''
   Write-Host "===== $nome =====" -ForegroundColor Cyan
 
+  # Caixa desligado ou porta fechada: "recusado" vira exceção no Wait; só pula o caixa.
   $tcp = New-Object Net.Sockets.TcpClient
-  $alcanca = $tcp.ConnectAsync($c.Ip, 22).Wait(3000) -and $tcp.Connected
+  try { $alcanca = $tcp.ConnectAsync($c.Ip, 22).Wait(3000) -and $tcp.Connected } catch { $alcanca = $false }
   $tcp.Dispose()
   if (-not $alcanca) {
     Write-Host 'SSH (porta 22) não responde, pulando.' -ForegroundColor Yellow

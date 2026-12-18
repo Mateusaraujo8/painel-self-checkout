@@ -1,0 +1,455 @@
+[
+  {
+    "versao": "1.3.18",
+    "data": "2026-12-17",
+    "titulo": "Painel reserva automático",
+    "itens": [
+      {
+        "titulo": "Se o painel cair, você vai para o reserva",
+        "texto": "Quando o painel principal para de responder por cerca de 1 minuto, esta tela avisa e leva você sozinha para o painel reserva. Lá aparece uma faixa amarela dizendo que é o reserva; pode ser preciso entrar de novo com seu usuário. Quando o principal volta, a tela retorna para ele sozinha.",
+        "pagina": "todas"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.15",
+    "data": "2026-11-20",
+    "titulo": "Vozes dos selfs no painel e instalar o agente pela tela",
+    "itens": [
+      {
+        "titulo": "Vozes dos selfs",
+        "texto": "As falas novas do self ficam guardadas no painel. O agente confere cada self a cada 5 minutos e repõe as vozes se o AcruxPDV for atualizado ou o caixa formatado. Aqui dá para ouvir, trocar uma voz, voltar ao padrão e ver a situação de cada self.",
+        "pagina": "admin",
+        "secao": "vozes",
+        "alvo": "#aba-vozes"
+      },
+      {
+        "titulo": "Instalar agente pela Saúde",
+        "texto": "Caixa ligado na rede com o agente parado ganha o botão \"Instalar agente\": o painel reinstala sozinho, sem parar o AcruxPDV, e o caixa só aceita o pacote assinado pela TI. Pede a sua senha do painel para confirmar. Caixa sem agente ou formatado mostra o comando para instalar uma vez pelo PC da TI; o filtro \"Sem agente\" lista todos.",
+        "onde": "O botão aparece na linha do caixa quando ele está ligado e o agente não responde.",
+        "pagina": "admin",
+        "secao": "saude",
+        "alvo": "#saudeLinhas"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.14",
+    "data": "2026-11-20",
+    "titulo": "Self em pé abre ao lado de novo",
+    "itens": [
+      {
+        "titulo": "Caixa ao lado",
+        "texto": "Ao clicar num self em pé, ele volta a abrir ampliado numa coluna à direita, e você continua vendo os outros selfs. Clicar em outro self troca o caixa da coluna.",
+        "onde": "Clique na imagem de um caixa.",
+        "pagina": "painel",
+        "alvo": "#principal",
+        "modelo": "em-pe"
+      },
+      {
+        "titulo": "Balança na coluna ao lado",
+        "texto": "Na coluna do caixa ficam Ler balança e, se o peso estiver fora do zero, Zerar balança (pede confirmação; só com o prato vazio e o self livre).",
+        "onde": "Clique na imagem de um self em pé; os botões ficam no alto da coluna.",
+        "pagina": "painel",
+        "alvo": "#zoomBalanca",
+        "modelo": "em-pe",
+        "perfis": [
+          "supervisor",
+          "gerente"
+        ]
+      }
+    ]
+  },
+  {
+    "versao": "1.3.13",
+    "data": "2026-11-19",
+    "titulo": "Alertas na lateral e self em pé no próprio cartão",
+    "itens": [
+      {
+        "titulo": "Zerar balança no cartão",
+        "texto": "Com um self controlado, aparece em cima do cartão, à esquerda, o botão \"Zerar balança\". O 1º clique lê o peso da balança de conferência (com o self livre). Se estiver fora do zero, tire o que estiver no prato e, com ele vazio, clique de novo no mesmo botão (\"Zerar?\") para zerar.",
+        "onde": "Clique na imagem de um self; o botão fica no alto do cartão, à esquerda.",
+        "pagina": "painel",
+        "alvo": "#principal"
+      },
+      {
+        "titulo": "Alertas na lateral",
+        "texto": "A fila de alertas saiu do alto da tela e foi para a lateral, abaixo dos contadores. Assim as telas dos caixas ficam maiores e cabem sem rolar. Clique num alerta para ir até o caixa; com o menu recolhido aparecem o PDV e o tempo.",
+        "pagina": "painel",
+        "alvo": "#fila"
+      },
+      {
+        "titulo": "Controle no próprio cartão",
+        "texto": "Clicou na imagem de um self, já está controlando o caixa ali mesmo, sem abrir a coluna ao lado: os outros selfs continuam na tela. Para parar, clique em qualquer lugar fora do cartão (ou Esc). Clicar em outro self passa o controle para ele.",
+        "onde": "Clique na imagem de um caixa.",
+        "pagina": "painel",
+        "alvo": "#principal",
+        "modelo": "em-pe"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.12",
+    "data": "2026-11-18",
+    "titulo": "Controle no próprio cartão, caixa ao lado",
+    "itens": [
+      {
+        "titulo": "Controle no próprio cartão",
+        "texto": "Clicou na imagem de um self, já está controlando o caixa ali mesmo, sem abrir janela: os outros selfs continuam na tela. Para parar, clique em qualquer lugar fora do cartão (ou Esc). Clicar em outro self passa o controle para ele.",
+        "onde": "Clique na imagem de um caixa.",
+        "pagina": "painel",
+        "alvo": "#principal",
+        "modelo": "deitado"
+      },
+      {
+        "titulo": "Ler e zerar balança só para a TI",
+        "texto": "Os botões Ler balança e Zerar balança agora ficam só com a TI. Se a balança precisar ser conferida ou zerada, peça à TI.",
+        "pagina": "painel",
+        "perfis": [
+          "supervisor",
+          "gerente"
+        ]
+      },
+      {
+        "titulo": "Caixa ao lado",
+        "texto": "Ao clicar num self, ele abre numa coluna à direita e você continua vendo os outros selfs. Clicar em outro self troca o caixa da coluna.",
+        "onde": "Clique na imagem de um caixa.",
+        "pagina": "painel",
+        "modelo": "em-pe"
+      },
+      {
+        "titulo": "Faixa transparente e telas centralizadas",
+        "texto": "O número do PDV e o estado do self ficam numa faixa transparente por cima da imagem. E, quando sobra espaço, as telas ficam no meio da tela em vez de deixar o vazio todo à direita.",
+        "pagina": "painel",
+        "alvo": "#principal"
+      },
+      {
+        "titulo": "Alt+F4 no caixa",
+        "texto": "Apertar Alt+F4 no teclado fecha o navegador. Para fechar só a janela da frente do caixa, use este botão (clique duas vezes para confirmar).",
+        "onde": "Na janela do caixa: no self em pé, clique na imagem; no deitado, clique na imagem e depois em \"Ampliar\", na aba em cima do cartão.",
+        "pagina": "painel",
+        "alvo": "#zoomAltF4",
+        "perfis": [
+          "admin"
+        ]
+      },
+      {
+        "titulo": "Ctrl+Alt+Del e Alt+F4 só para a TI",
+        "texto": "Os botões Ctrl+Alt+Del, Alt+F4, Ler balança e Zerar balança agora aparecem só para a TI. No self deitado, a janela com eles abre pelo \"Ampliar\", na aba em cima do cartão controlado.",
+        "onde": "Na janela do caixa (no self deitado, pelo \"Ampliar\").",
+        "pagina": "painel",
+        "alvo": "#zoomCad",
+        "perfis": [
+          "admin"
+        ]
+      }
+    ]
+  },
+  {
+    "versao": "1.3.11",
+    "data": "2026-11-17",
+    "titulo": "Novidades guiadas, Dúvidas e sugestões, Ver como",
+    "itens": [
+      {
+        "titulo": "Novidades do painel",
+        "texto": "A cada atualização, o painel mostra uma vez o que mudou e pode acender na tela onde fica cada coisa. Para rever depois, clique em Novidades.",
+        "pagina": "todas",
+        "alvo": "#btnNovidades"
+      },
+      {
+        "titulo": "Dúvidas e sugestões",
+        "texto": "Ficou com dúvida ou teve uma ideia para o painel? Escreva aqui para a TI. Enquanto você escreve, aparecem as perguntas frequentes parecidas; se não resolver, a resposta da TI chega nesta mesma janela.",
+        "pagina": "painel",
+        "alvo": "#btnDuvidas",
+        "perfis": [
+          "supervisor",
+          "gerente"
+        ]
+      },
+      {
+        "titulo": "Registro de ações por dia",
+        "texto": "Escolha o período (Hoje, 7, 30 ou 90 dias, ou datas) e veja as ações agrupadas por dia, com os totais de cada tipo no alto.",
+        "pagina": "admin",
+        "secao": "registro",
+        "alvo": "#regPeriodo"
+      },
+      {
+        "titulo": "Usuários em números",
+        "texto": "Os cartões no alto mostram quantos usuários há em cada nível. A lista completa fica no bloco Todos os usuários.",
+        "pagina": "admin",
+        "secao": "usuarios",
+        "alvo": "#usuariosNumeros"
+      },
+      {
+        "titulo": "Ver como",
+        "texto": "Veja o painel exatamente como um fiscal (de uma estação) ou um gerente (de uma loja) vê: caixas, botões e novidades. Só para olhar: nada é enviado aos caixas. Para sair, clique em Voltar a ser TI.",
+        "pagina": "painel",
+        "alvo": "#btnVerComo",
+        "perfis": [
+          "admin"
+        ]
+      },
+      {
+        "titulo": "Formato do self da loja",
+        "texto": "Ao editar uma loja, marque se o self é em pé ou deitado. Assim cada fiscal e gerente só vê as novidades que valem para o self da loja dele.",
+        "pagina": "admin",
+        "secao": "cadastro",
+        "alvo": "#listaLojas"
+      },
+      {
+        "titulo": "Responder dúvidas e sugestões",
+        "texto": "O que fiscais e gerentes escrevem chega em Configurações › Dúvidas e sugestões. Ao responder, dá para anexar fotos e vídeos e marcar \"Guardar nas perguntas frequentes\" para a resposta aparecer para quem perguntar algo parecido.",
+        "pagina": "admin",
+        "secao": "duvidas",
+        "alvo": "a[data-aba=\"duvidas\"]"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.10",
+    "data": "2026-11-17",
+    "titulo": "Balança que zera sozinha",
+    "itens": [
+      {
+        "titulo": "A balança de conferência zera sozinha",
+        "texto": "Quando o self está livre e a balança fica com um resto pequeno de peso (80 a 200 g) por algum tempo, o painel manda zerar sozinho. Menos chamadas por \"Balança ficou com peso\".",
+        "pagina": "painel"
+      },
+      {
+        "titulo": "Ler balança também em \"Retire os produtos\"",
+        "texto": "Se o self ficar parado em \"Retire os produtos\" por 2 minutos, o botão Ler balança aparece na tela ampliada para conferir o peso.",
+        "pagina": "painel",
+        "alvo": "#principal .caixa"
+      },
+      {
+        "titulo": "Zero automático nas Configurações",
+        "texto": "Liga/desliga, faixa de peso e tempo com o self livre ficam em Configurações › Balança. No Registro, aparece como usuário \"automático\".",
+        "pagina": "admin",
+        "alvo": "a[data-aba=\"balanca\"]",
+        "secao": "balanca"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.9",
+    "data": "2026-11-16",
+    "titulo": "Ler e zerar a balança pela tela",
+    "itens": [
+      {
+        "titulo": "Ler balança e Zerar balança",
+        "texto": "Clique na tela de um caixa para ampliar. Com o self livre, Ler balança mostra o peso agora e Zerar balança zera a balança de conferência (só com o prato vazio, pede confirmação).",
+        "pagina": "painel",
+        "alvo": "#principal .caixa"
+      },
+      {
+        "titulo": "Registro de ações",
+        "texto": "Quem fez o quê no painel e nos caixas: entradas, alertas atendidos, telas abertas, taras e mudanças.",
+        "pagina": "admin",
+        "alvo": "a[data-aba=\"registro\"]",
+        "secao": "registro"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.8",
+    "data": "2026-11-14",
+    "titulo": "Alerta de balança mais leve",
+    "itens": [
+      {
+        "titulo": "\"Balança ficou mais leve\"",
+        "texto": "Novo alerta quando o cliente tira muitas sacolas do suporte e a balança fica mais leve que o esperado.",
+        "pagina": "painel",
+        "alvo": "#cabecalho",
+        "perfis": [
+          "supervisor",
+          "gerente",
+          "admin"
+        ]
+      }
+    ]
+  },
+  {
+    "versao": "1.3.7",
+    "data": "2026-11-14",
+    "titulo": "Venda parada após o cartão",
+    "itens": [
+      {
+        "titulo": "\"Venda parada após o cartão\"",
+        "texto": "Alerta quando o self reiniciou com o cartão já aprovado. Na tela do caixa, clique em OK e aperte Espaço para a venda seguir.",
+        "pagina": "painel",
+        "alvo": "#cabecalho",
+        "perfis": [
+          "supervisor",
+          "gerente",
+          "admin"
+        ]
+      }
+    ]
+  },
+  {
+    "versao": "1.3.6",
+    "data": "2026-11-14",
+    "titulo": "Lupa na tela ampliada",
+    "itens": [
+      {
+        "titulo": "Lupa no self em pé",
+        "texto": "Clique na tela de um self em pé para ampliar: ao lado aparece uma lupa em tamanho real, mostrando onde está o mouse. A imagem também ficou mais nítida.",
+        "pagina": "painel",
+        "alvo": "#principal .caixa.retrato",
+        "modelo": "em-pe"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.4",
+    "data": "2026-11-14",
+    "titulo": "Divergência de peso do item",
+    "itens": [
+      {
+        "titulo": "Alerta de peso do item",
+        "texto": "Quando o self para em \"Aguarde pela operadora\" porque o peso do item não bateu, o painel avisa depois de 30 segundos.",
+        "pagina": "painel",
+        "alvo": "#cabecalho",
+        "perfis": [
+          "supervisor",
+          "gerente",
+          "admin"
+        ]
+      }
+    ]
+  },
+  {
+    "versao": "1.3.3",
+    "data": "2026-11-14",
+    "titulo": "Alertas por cor e telas maiores",
+    "itens": [
+      {
+        "titulo": "Cor por tipo de alerta",
+        "texto": "Cada grupo de alerta tem sua cor: chamado, fiscal, balança, pagamento e caixa. Novos: Pagamento recusado e Balança não responde.",
+        "pagina": "painel",
+        "alvo": "#cabecalho"
+      },
+      {
+        "titulo": "Tamanho das telas",
+        "texto": "Auto deixa as telas do maior tamanho em que todos os caixas cabem sem rolar. P, M e G fixam o tamanho.",
+        "pagina": "painel",
+        "alvo": "#tamanhos",
+        "onde": "Painel › barra lateral, em Telas"
+      },
+      {
+        "titulo": "Self em pé maior",
+        "texto": "A tela do self em pé ficou maior e mais nítida, com o número e o estado do caixa em faixas sobre a imagem.",
+        "pagina": "painel",
+        "alvo": "#principal .caixa.retrato",
+        "modelo": "em-pe"
+      },
+      {
+        "titulo": "Self deitado numa linha só",
+        "texto": "No self deitado, número, estado e alerta ficam numa linha só em cima da tela, sobrando mais espaço para a imagem.",
+        "pagina": "painel",
+        "alvo": "#principal .caixa:not(.retrato):not(.tipo-pdv)",
+        "modelo": "deitado"
+      }
+    ]
+  },
+  {
+    "versao": "1.3.0",
+    "data": "2026-11-13",
+    "titulo": "Vendas da loja e caixas em fileiras",
+    "itens": [
+      {
+        "titulo": "Vendas da loja",
+        "texto": "Caixas que mais e menos venderam, PDV normal x self, turnos e operadoras, por período.",
+        "pagina": "painel",
+        "alvo": "#linkVendas",
+        "perfis": [
+          "gerente"
+        ]
+      },
+      {
+        "titulo": "Escolha o período e o tipo de caixa",
+        "texto": "Hoje, ontem, 7 dias, 30 dias ou este mês; e só self, só PDV normal ou todos.",
+        "pagina": "vendas",
+        "alvo": "#periodos",
+        "perfis": [
+          "gerente"
+        ]
+      },
+      {
+        "titulo": "Organizar os caixas em fileiras",
+        "texto": "No título de cada loja, Organizar arruma os caixas na tela como estão na loja.",
+        "pagina": "painel",
+        "alvo": ".loja-organizar"
+      },
+      {
+        "titulo": "Vendas nos Indicadores",
+        "texto": "Ranking dos caixas, PDV normal x self, turnos e operadoras, para todas as lojas.",
+        "pagina": "admin",
+        "alvo": "a[data-aba=\"indicadores\"]",
+        "secao": "indicadores"
+      }
+    ]
+  },
+  {
+    "versao": "1.2.0",
+    "data": "2026-11-13",
+    "titulo": "Visual novo e temas",
+    "itens": [
+      {
+        "titulo": "Temas",
+        "texto": "Escolha entre Escuro, Grafite, Preto e Claro.",
+        "pagina": "painel",
+        "alvo": "#btnTema"
+      }
+    ]
+  },
+  {
+    "versao": "1.1.0",
+    "data": "2026-11-13",
+    "titulo": "Perfil Gerente",
+    "itens": [
+      {
+        "titulo": "Gerente vê a loja inteira",
+        "texto": "O gerente vê todos os caixas da loja dele, em qualquer computador.",
+        "pagina": "painel",
+        "alvo": "#principal",
+        "perfis": [
+          "gerente"
+        ]
+      },
+      {
+        "titulo": "Senhas",
+        "texto": "O gerente troca a própria senha e a dos fiscais da loja.",
+        "pagina": "painel",
+        "alvo": "#btnSenhas",
+        "perfis": [
+          "gerente"
+        ]
+      }
+    ]
+  },
+  {
+    "versao": "1.0.0",
+    "data": "2026-11-13",
+    "titulo": "Tara do dia e Ver vendas",
+    "itens": [
+      {
+        "titulo": "Ver vendas",
+        "texto": "Mostra o valor vendido hoje em cada caixa. Clique de novo para esconder.",
+        "pagina": "painel",
+        "alvo": "#btnVendas"
+      },
+      {
+        "titulo": "Tara do dia",
+        "texto": "O cartão do caixa e a fila avisam quando a tara do dia ainda não foi feita.",
+        "pagina": "painel",
+        "alvo": "#cabecalho",
+        "perfis": [
+          "supervisor",
+          "gerente",
+          "admin"
+        ]
+      }
+    ]
+  }
+]

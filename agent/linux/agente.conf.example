@@ -1,10 +1,11 @@
-# Configuração do agente do Painel Self-Checkout
+# Modelo do agente.conf (o de verdade não vai para o GitHub: tem o token e a senha do banco).
+# Copie para agente.conf e preencha. Configuração do agente do Painel Self-Checkout
 # Fica em /etc/painel-self/agente.conf no caixa.
 
 # Um ou mais painéis, separados por espaço. O primeiro é o principal;
 # os outros (ex.: o de teste) recebem uma cópia e não atrasam o principal se estiverem fora.
-SERVIDOR=http://IP-DO-PAINEL:8080
-TOKEN=cole-aqui-o-tokenAgente-do-config.json
+SERVIDOR=http://192.0.2.36:8081 http://192.0.2.129:8080
+TOKEN=troque-pelo-tokenAgente-do-config.json
 
 # Loja e PDV: em branco = lidos do AcruxPDV (/c5client/AcruxPDV/AcruxPDV.info)
 LOJA=
@@ -22,3 +23,9 @@ SEGUNDOS_PESO=15
 SEGUNDOS_MENSAGEM=45
 # Sem movimento de venda por este tempo, o caixa volta a "livre" (venda abandonada/cancelada)
 SEGUNDOS_VENDA_PARADA=300
+
+# Banco local do AcruxPDV (MySQL, só leitura) para as vendas do dia. Fica só aqui, fora do GitHub.
+LER_BANCO=1
+BANCO_USUARIO=usuario-do-banco-do-acrux
+BANCO_SENHA=senha-do-banco-do-acrux
+BANCO_NOME=nome-do-banco-do-acrux

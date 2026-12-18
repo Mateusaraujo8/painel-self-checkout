@@ -39,9 +39,18 @@ const contingenciaAoVivo = (c) => (c.fiscal?.contingencia != null ? c.fiscal.con
 const temMovimento = (c) => c.versao !== 'manual' && (c.vendasHoje > 0 || contingenciaAoVivo(c) > 0);
 function fotoAoVivo(c) {
   const foto = { v: c.vendasHoje || 0, t: c.totalHoje ?? null };
+  // Do banco do AcruxPDV (agente 1.22+): v/t já são todas as vendas válidas, com contingência.
+  if (c.fonteVendas === 'banco') foto.b = 1;
   if (contingenciaAoVivo(c) != null) {
     foto.c = c.fiscal.contingencia;
     foto.vc = c.fiscal.valorContingencia ?? null;
+    // Caixa com trace conta pelo trace todas as vendas, inclusive as em contingência: tira
+    // essas de v/t para não contar duas vezes (os indicadores somam v + c).
+    const aut = c.fiscal.autorizadas;
+    if (!foto.b && foto.c > 0 && Number.isInteger(aut) && foto.v >= aut + foto.c) {
+      foto.v -= foto.c;
+      if (foto.t != null) foto.t = Math.max(0, Math.round((foto.t - (foto.vc || 0)) * 100) / 100);
+    }
   }
   return foto;
 }
@@ -50,9 +59,11 @@ function fotoAoVivo(c) {
 function juntarFoto(antes, foto) {
   if (antes?.origem === 'nfce') return antes;
   if (!antes) return foto;
+  const maior = foto.v >= antes.v ? foto : antes;
   return {
-    v: foto.v >= antes.v ? foto.v : antes.v,
-    t: foto.v >= antes.v ? foto.t : antes.t,
+    v: maior.v,
+    t: maior.t,
+    ...(maior.b ? { b: 1 } : {}),
     ...(foto.c != null || antes.c != null
       ? (foto.c ?? -1) >= (antes.c ?? -1)
         ? { c: foto.c, vc: foto.vc }
@@ -91,7 +102,7 @@ setInterval(guardarVendasDoDia, 60_000).unref();
 setTimeout(guardarVendasDoDia, 15_000).unref();
 
 /** Vendas por caixa e por dia no intervalo [deDia, ateDia] (AAAA-MM-DD). Hoje vem ao vivo. */
-function vendasNoPeriodo(deDia, ateDia) {
+export function vendasNoPeriodo(deDia, ateDia) {
   const porDia = {}; // dia -> { caixa -> {v, t} }
   const meses = new Set();
   for (let d = new Date(`${deDia}T12:00:00`); diaLocal(d.getTime()) <= ateDia; d.setDate(d.getDate() + 1)) meses.add(diaLocal(d.getTime()).slice(0, 7));
@@ -128,7 +139,7 @@ export function receberHistorico(id, dias) {
     if (!porMes.has(mes)) porMes.set(mes, lerMes(mes));
     const dados = porMes.get(mes);
     const doDia = (dados[d.dia] ||= {});
-    const novo = { v: d.vendas, t: d.total };
+    const novo = { v: d.vendas, t: d.total, ...(d.fonte === 'banco' ? { b: 1 } : {}) };
     if (d.contingencia != null) {
       novo.c = d.contingencia;
       novo.vc = d.valorContingencia;
@@ -162,10 +173,7 @@ export function receberHistorico(id, dias) {
   const ate = Math.max(...todos.map((c) => c[1] ?? c[0])) + 3600e3;
   // Qualquer alerta (de qualquer tipo) já registrado: o EnviarAlerta do Acrux é o aviso ao
   // monitor do fiscal e acompanha também cancelamento, peso etc. que o painel viu ao vivo.
-  const existentes = eventos
-    .consultar({ de, ate, caixa: id, semLimite: true })
-    .filter((e) => e.tipo === 'alerta')
-    .map((e) => e.t);
+  const existentes = eventos.alertasDoCaixa(id, de, ate);
   const novos = [];
   for (const [ini, fim] of todos) {
     if (existentes.some((t) => Math.abs(t - ini) < 120_000)) continue;
@@ -271,21 +279,28 @@ export function calcular({ de, ate, loja, tipo = 'self' }) {
     for (const [id, x] of Object.entries(caixas)) {
       if (!daLoja(id)) continue;
       const vc = (vendasCaixa[id] ||= { v: 0, t: 0, semValor: 0, c: 0, vc: 0, vComC: 0, diasC: 0 });
-      vc.v += x.v || 0;
-      if (x.t == null) vc.semValor += x.v || 0;
-      else vc.t += x.t;
+      // Vendas e faturamento contam as notas autorizadas e as em contingência (cada nota em
+      // contingência é uma venda concluída, só sem autorização da SEFAZ). Vindo do banco do
+      // AcruxPDV (b), v/t já são todos os cupons válidos; vindo das notas, v/t são só as
+      // autorizadas e a contingência (c, vc) soma por cima.
+      const vendas = x.b ? x.v || 0 : (x.v || 0) + (x.c || 0);
+      const valor = x.b ? x.t ?? null : x.t == null && !x.vc ? null : (x.t || 0) + (x.vc || 0);
+      const autorizadas = x.b ? Math.max(0, (x.v || 0) - (x.c || 0)) : x.v || 0;
+      vc.v += vendas;
+      if (valor == null) vc.semValor += vendas;
+      else vc.t += valor;
       const pd = (porDia[dia] ||= { dia, vendas: 0, total: 0 });
-      pd.vendas += x.v || 0;
-      pd.total += x.t || 0;
+      pd.vendas += vendas;
+      pd.total += valor || 0;
       // Contingência só conta onde o agente informou (1.9+); o % usa as vendas desses mesmos dias.
       if (x.c != null) {
         vc.c += x.c;
         vc.vc += x.vc || 0;
-        vc.vComC += x.v || 0;
+        vc.vComC += autorizadas;
         vc.diasC++;
         pd.contingencia = (pd.contingencia || 0) + x.c;
         pd.valorContingencia = (pd.valorContingencia || 0) + (x.vc || 0);
-        pd.vendasComC = (pd.vendasComC || 0) + (x.v || 0);
+        pd.vendasComC = (pd.vendasComC || 0) + autorizadas;
         if (!desdeContingencia || dia < desdeContingencia) desdeContingencia = dia;
       }
     }
@@ -379,8 +394,8 @@ export function calcular({ de, ate, loja, tipo = 'self' }) {
       valor: Math.round(totalValor * 100) / 100,
       ticketMedio: vendasComValor ? Math.round((totalValor / vendasComValor) * 100) / 100 : null,
     },
-    // Notas em contingência: vendas concluídas cuja NFC-e não foi autorizada no caixa.
-    // Ficam fora de "vendas" (que só conta notas autorizadas). null = nenhum agente 1.9 no período.
+    // Notas em contingência: vendas concluídas cuja NFC-e não foi autorizada no caixa. Já estão
+    // somadas em "vendas" e no valor; aqui vai o detalhe. null = nenhum agente 1.9 no período.
     contingencia: comC.length
       ? {
           total: totalCont,

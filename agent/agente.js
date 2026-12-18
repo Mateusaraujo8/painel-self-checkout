@@ -9,7 +9,7 @@
 //   GET  http://127.0.0.1:8765/comandos      -> comandos recebidos do painel (ex.: liberar)
 //
 // Configuração por variáveis de ambiente:
-//   SERVIDOR=ws://192.0.2.10:8080  TOKEN=...  LOJA=1  PDV=5  PORTA_VNC=5900  PORTA_LOCAL=8765
+//   SERVIDOR=ws://192.168.0.10:8080  TOKEN=...  LOJA=1  PDV=5  PORTA_VNC=5900  PORTA_LOCAL=8765
 import http from 'node:http';
 import { ClienteCaixa } from './cliente.js';
 

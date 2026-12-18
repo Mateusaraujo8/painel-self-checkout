@@ -7,7 +7,7 @@ export const VERSAO_AGENTE = '1.0.0';
 export class ClienteCaixa extends EventEmitter {
   /**
    * @param {object} o
-   * @param {string} o.servidor  ex.: ws://192.0.2.10:8080
+   * @param {string} o.servidor  ex.: ws://192.168.0.10:8080
    * @param {string} o.token
    * @param {number} o.loja
    * @param {number} o.pdv

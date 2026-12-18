@@ -1,9 +1,10 @@
 // Gerencia os usuários do painel pela linha de comando, no servidor.
-//   npm run usuario -- criar joao [ti|fiscal] ["Nome Completo"]   (ti = TI / Administrador)
+//   npm run usuario -- criar joao [ti|gerente|fiscal] ["Nome Completo"] [loja]   (ti = TI / Administrador; gerente exige a loja)
 //   npm run usuario -- senha joao
 //   npm run usuario -- remover joao
 //   npm run usuario -- listar
-// A senha é pedida no terminal (não aparece na tela) para não ficar no histórico.
+// "criar" gera uma senha provisória e mostra uma vez; no primeiro acesso a pessoa cria a dela.
+// "senha" pede a senha no terminal (não aparece na tela) para não ficar no histórico.
 import readline from 'node:readline';
 import * as usuarios from './usuarios.js';
 
@@ -30,11 +31,13 @@ async function senhaConfirmada() {
   return a;
 }
 
-const [acao, login, perfil, nome] = process.argv.slice(2);
+const [acao, login, perfil, nome, loja] = process.argv.slice(2);
 try {
   if (acao === 'criar' && login) {
-    usuarios.criar(login, await senhaConfirmada(), { perfil: perfil || 'supervisor', nome });
+    const senha = usuarios.criar(login, { perfil: perfil || 'supervisor', nome, loja });
     console.log(`Usuário "${login}" criado (${perfil || 'supervisor'}).`);
+    console.log(`Senha provisória: ${senha}`);
+    console.log('Passe a senha à pessoa. No primeiro acesso ela vai ter que criar a própria senha.');
   } else if (acao === 'senha' && login) {
     usuarios.trocarSenha(login, await senhaConfirmada());
     console.log(`Senha de "${login}" alterada.`);
@@ -46,7 +49,7 @@ try {
     if (!l.length) console.log('Nenhum usuário cadastrado.');
     for (const u of l) console.log(`${u.login.padEnd(20)} ${u.perfil.padEnd(11)} ${u.nome}`);
   } else {
-    console.log('uso: npm run usuario -- criar LOGIN [ti|fiscal] ["Nome"] | senha LOGIN | remover LOGIN | listar');
+    console.log('uso: npm run usuario -- criar LOGIN [ti|gerente|fiscal] ["Nome"] [loja] | senha LOGIN | remover LOGIN | listar');
     process.exitCode = 1;
   }
 } catch (e) {
